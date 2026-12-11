@@ -26,6 +26,17 @@ const hudSugar = document.getElementById('hud-sugar');
 const badgeLeaves = document.getElementById('badge-leaves');
 const badgeMagnet = document.getElementById('badge-magnet');
 const badgeShield = document.getElementById('badge-shield');
+
+const accountToggle = document.getElementById('account-toggle');
+const accountModal = document.getElementById('account-modal');
+const accNameEl = document.getElementById('acc-name');
+const accBestEl = document.getElementById('acc-best');
+const accRunsEl = document.getElementById('acc-runs');
+const accSugarEl = document.getElementById('acc-sugar');
+const accountNameInput = document.getElementById('account-name-input');
+const saveAccountBtn = document.getElementById('save-account-btn');
+const closeAccountBtn = document.getElementById('close-account-btn');
+
 const pauseToggle = document.getElementById('pause-toggle');
 const pauseBanner = document.getElementById('pause-banner');
 const soundToggle = document.getElementById('sound-toggle');
@@ -42,6 +53,7 @@ const playAgainBtn = document.getElementById('play-again-btn');
 
 let soundEnabled = true;
 let paused = false;
+let accountPausedGame = false;
 let audioCtx = null;
 let touchStartY = null;
 
@@ -87,12 +99,12 @@ let h = window.innerHeight || 700;
 let groundY = Math.round(h * 0.77);
 
 const INITIAL_UMBRELLAS = 2;
-const UMBRELLA_INTERVAL = 22.0;
-const SACK_INTERVAL = 40.0;
-const MAGNET_INTERVAL = 50.0;
+const UMBRELLA_INTERVAL = 30.0;
+const SACK_INTERVAL = 45.0;
+const MAGNET_INTERVAL = 60.0;
 const RAIN_INTERVAL = 55.0;
 const RAIN_SHOWER_DURATION = 8.0;
-const POWERUP_DURATION = 5.0;
+const BUFF_DURATION = 5.0;
 
 const ant = {
   x: 180,
@@ -111,11 +123,10 @@ const ant = {
   bestCombo: 1,
   umbrellas: INITIAL_UMBRELLAS,
   umbrellaActive: false,
+  sackBoostTime: 0,
   sackShieldTime: 0,
-  sugarSackTime: 0,
-  autoCollectorTime: 0,
-  rainExposure: 0,
-  rainUsedUmbrellaThisShower: false
+  magnetTime: 0,
+  rainExposure: 0
 };
 
 let lake = null;
@@ -158,8 +169,10 @@ function isTypingInInput() {
 
 let activeGame = false;
 let ended = false;
-let playerName = 'Runner';
+let playerName = safeStorage.get('ant_trail_runner_name') || 'Runner';
 let bestScore = Number(safeStorage.get('ant_run_best') || 0);
+let totalRuns = Number(safeStorage.get('ant_trail_total_runs') || 0);
+let totalSugar = Number(safeStorage.get('ant_trail_total_sugar') || 0);
 let elapsed = 0;
 
 let umbrellaTimer = 0;
@@ -173,6 +186,66 @@ let cycleProgress = 0;
 let raining = false;
 let distanceTravelled = 0;
 let hudSyncTimer = 0;
+
+if (runnerNameInput && safeStorage.get('ant_trail_runner_name')) {
+  runnerNameInput.value = playerName;
+}
+
+function refreshAccountModal() {
+  if (accNameEl) accNameEl.textContent = playerName;
+  if (accBestEl) accBestEl.textContent = String(bestScore);
+  if (accRunsEl) accRunsEl.textContent = String(totalRuns);
+  if (accSugarEl) accSugarEl.textContent = String(totalSugar);
+  if (accountNameInput) accountNameInput.value = playerName;
+}
+
+function openAccountModal() {
+  refreshAccountModal();
+  if (activeGame && !ended && !paused) {
+    paused = true;
+    accountPausedGame = true;
+    pauseToggle.textContent = 'Resume';
+  }
+  if (accountModal) {
+    accountModal.classList.add('open');
+    accountModal.setAttribute('aria-hidden', 'false');
+  }
+}
+
+function closeAccountModal() {
+  if (accountModal) {
+    accountModal.classList.remove('open');
+    accountModal.setAttribute('aria-hidden', 'true');
+  }
+  if (accountPausedGame && activeGame && !ended) {
+    paused = false;
+    accountPausedGame = false;
+    pauseToggle.textContent = 'Pause';
+    pauseBanner.style.display = 'none';
+  }
+}
+
+if (accountToggle) {
+  accountToggle.addEventListener('click', openAccountModal);
+}
+
+if (closeAccountBtn) {
+  closeAccountBtn.addEventListener('click', closeAccountModal);
+}
+
+if (saveAccountBtn) {
+  saveAccountBtn.addEventListener('click', () => {
+    const updated = (accountNameInput?.value || '').trim();
+    if (updated) {
+      playerName = updated;
+      safeStorage.set('ant_trail_runner_name', playerName);
+      if (runnerNameInput) runnerNameInput.value = playerName;
+      updateStatsUI();
+      refreshAccountModal();
+    }
+    closeAccountModal();
+  });
+}
 
 function getWeatherPhase() {
   if (raining) return 'Rain';
@@ -336,6 +409,7 @@ function addUmbrellaPickup(xPos = w + 200) {
 function resetRun() {
   ended = false;
   paused = false;
+  accountPausedGame = false;
   pauseToggle.textContent = 'Pause';
   pauseBanner.style.display = 'none';
   endScreen.style.display = 'none';
@@ -366,11 +440,10 @@ function resetRun() {
   ant.bestCombo = 1;
   ant.umbrellas = INITIAL_UMBRELLAS;
   ant.umbrellaActive = false;
+  ant.sackBoostTime = 0;
   ant.sackShieldTime = 0;
-  ant.sugarSackTime = 0;
-  ant.autoCollectorTime = 0;
+  ant.magnetTime = 0;
   ant.rainExposure = 0;
-  ant.rainUsedUmbrellaThisShower = false;
 
   sugars = [];
   groundUmbrellas = [];
@@ -405,7 +478,7 @@ function addSugarArc(startX, count = 4, highArc = false) {
       y: surf - arcLift,
       size: 14,
       phase: i * 0.6,
-      sparkTimer: 0.2
+      sparkTimer: 0.15
     });
   }
 }
@@ -424,7 +497,7 @@ function addMountain(xPos = w + 180) {
       y: getTerrainSurfaceY(sx) - 22,
       size: 14,
       phase: idx * 0.65,
-      sparkTimer: 0.2
+      sparkTimer: 0.15
     });
   });
 }
@@ -483,7 +556,7 @@ function addLake() {
 
 function emitSparkles(x, y, count = 6, color = '#fef08a') {
   for (let i = 0; i < count; i++) {
-    if (sparkles.length > 70) sparkles.shift();
+    if (sparkles.length > 80) sparkles.shift();
     const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
     const spd = 30 + Math.random() * 60;
     sparkles.push({
@@ -511,7 +584,7 @@ function boardLakeBoat() {
   }
 }
 
-function hasSackShield() {
+function hasProtectiveShield() {
   return ant.sackShieldTime > 0;
 }
 
@@ -529,11 +602,11 @@ function updateStatsUI() {
     badgeLeaves.classList.remove('active');
   }
 
-  const boosted = ant.sugarSackTime > 0;
-  hudSpeed.textContent = boosted ? `Speed x2 (${Math.ceil(ant.sugarSackTime)}s)` : '1.0x';
+  const boosted = ant.sackBoostTime > 0;
+  hudSpeed.textContent = boosted ? `Speed x2 (${ant.sackBoostTime.toFixed(1)}s)` : '1.0x';
 
-  if (ant.autoCollectorTime > 0) {
-    hudCollector.textContent = `${ant.autoCollectorTime.toFixed(1)}s`;
+  if (ant.magnetTime > 0) {
+    hudCollector.textContent = `${ant.magnetTime.toFixed(1)}s`;
     badgeMagnet.classList.add('active');
   } else {
     hudCollector.textContent = 'Off';
@@ -541,7 +614,7 @@ function updateStatsUI() {
   }
 
   if (ant.sackShieldTime > 0) {
-    hudShield.textContent = `Shield +1 (${Math.ceil(ant.sackShieldTime)}s)`;
+    hudShield.textContent = `Shield (${ant.sackShieldTime.toFixed(1)}s)`;
     badgeShield.classList.add('active');
   } else if (raining && ant.umbrellaActive) {
     hudShield.textContent = 'Umbrella Open';
@@ -559,6 +632,7 @@ function finishRun(heading, msg) {
   if (ended) return;
   ended = true;
   paused = false;
+  accountPausedGame = false;
   pauseToggle.textContent = 'Pause';
   pauseBanner.style.display = 'none';
   boatPrompt.style.display = 'none';
@@ -570,6 +644,10 @@ function finishRun(heading, msg) {
     bestScore = finalVal;
     safeStorage.set('ant_run_best', String(bestScore));
   }
+  totalRuns += 1;
+  totalSugar += ant.sugar;
+  safeStorage.set('ant_trail_total_runs', String(totalRuns));
+  safeStorage.set('ant_trail_total_sugar', String(totalSugar));
 
   endBestTag.textContent = `Best Score: ${bestScore}`;
   endHeading.textContent = heading;
@@ -583,7 +661,8 @@ function finishRun(heading, msg) {
 function startGameFromForm(e) {
   if (e) e.preventDefault();
   const typed = (runnerNameInput?.value || '').trim();
-  playerName = typed || 'Ant Friend';
+  playerName = typed || 'Runner';
+  safeStorage.set('ant_trail_runner_name', playerName);
   activeGame = true;
   if (loginPage) {
     loginPage.classList.add('slide-out');
@@ -641,18 +720,16 @@ function update(dt) {
     rainCycleTimer = 0;
     raining = true;
     rainActiveTimer = RAIN_SHOWER_DURATION;
-    ant.rainUsedUmbrellaThisShower = false;
 
     if (ant.umbrellas > 0) {
       ant.umbrellas -= 1;
       ant.umbrellaActive = true;
-      ant.rainUsedUmbrellaThisShower = true;
       ant.rainExposure = 0;
       addPopup(ant.x + 20, ant.y - 28, 'UMBRELLA OPEN IN RAIN!', '#bae6fd');
-    } else if (hasSackShield()) {
+    } else if (hasProtectiveShield()) {
       ant.umbrellaActive = false;
       ant.rainExposure = 0;
-      addPopup(ant.x + 20, ant.y - 28, 'SHIELD PROTECTED IN RAIN!', '#fde047');
+      addPopup(ant.x + 20, ant.y - 28, 'SHIELD ACTIVE IN RAIN!', '#fde047');
     } else {
       ant.umbrellaActive = false;
       if (groundUmbrellas.length === 0) {
@@ -664,14 +741,14 @@ function update(dt) {
 
   if (raining) {
     rainActiveTimer -= dt;
-    if (ant.umbrellaActive || hasSackShield()) {
+    if (ant.umbrellaActive || hasProtectiveShield()) {
       ant.rainExposure = 0;
     } else {
       ant.rainExposure += dt * 0.45;
       if (ant.rainExposure >= 1) {
         finishRun(
           'Caught in Rain Without an Umbrella!',
-          `${playerName}, collect umbrellas to stay protected from rain showers!`
+          `${playerName}, collect umbrellas every 30s to stay protected from rain!`
         );
         return;
       }
@@ -688,17 +765,17 @@ function update(dt) {
 
   ant.squash += (1 - ant.squash) * Math.min(1, dt * 14);
 
-  if (ant.sugarSackTime > 0) {
-    ant.sugarSackTime = Math.max(0, ant.sugarSackTime - dt);
+  if (ant.sackBoostTime > 0) {
+    ant.sackBoostTime = Math.max(0, ant.sackBoostTime - dt);
   }
   if (ant.sackShieldTime > 0) {
     ant.sackShieldTime = Math.max(0, ant.sackShieldTime - dt);
   }
-  if (ant.autoCollectorTime > 0) {
-    ant.autoCollectorTime = Math.max(0, ant.autoCollectorTime - dt);
+  if (ant.magnetTime > 0) {
+    ant.magnetTime = Math.max(0, ant.magnetTime - dt);
   }
 
-  const mult = ant.sugarSackTime > 0 ? 2.0 : 1.0;
+  const mult = ant.sackBoostTime > 0 ? 1.85 : 1.0;
   const frameScale = dt * 60;
 
   if (lake && lake.riding) {
@@ -783,7 +860,9 @@ function update(dt) {
     }
 
     if (ant.grounded) {
-      ant.step += dt * 15 * mult * inclineFactor;
+      ant.step += dt * 16 * mult * inclineFactor;
+    } else {
+      ant.step += dt * 6;
     }
 
     mountains = mountains.filter(m => m.x + m.width > -140);
@@ -800,20 +879,20 @@ function update(dt) {
     }
 
     sugars.forEach(s => {
-      s.phase += dt * 4.2;
+      s.phase += dt * 4.5;
       s.sparkTimer -= dt;
       if (s.sparkTimer <= 0) {
-        s.sparkTimer = 0.35 + Math.random() * 0.25;
-        if (sparkles.length < 65) {
+        s.sparkTimer = 0.24 + Math.random() * 0.18;
+        if (sparkles.length < 75) {
           sparkles.push({
-            x: s.x + (Math.random() - 0.5) * 20,
+            x: s.x + (Math.random() - 0.5) * 18,
             y: s.y + (Math.random() - 0.5) * 16,
-            vx: (Math.random() - 0.5) * 16,
-            vy: -14 - Math.random() * 18,
+            vx: (Math.random() - 0.5) * 20,
+            vy: -16 - Math.random() * 20,
             life: 0.35,
             maxLife: 0.35,
-            r: 2,
-            color: '#fef08a'
+            r: 2.2,
+            color: '#fef9c3'
           });
         }
       }
@@ -854,11 +933,11 @@ function update(dt) {
   const cy = ant.y + ant.h / 2;
 
   sugars = sugars.filter(s => {
-    if (ant.autoCollectorTime > 0) {
+    if (ant.magnetTime > 0) {
       const dx = cx - s.x;
       const dy = cy - s.y;
       const d = Math.hypot(dx, dy) || 1;
-      const pullSpeed = 620 * dt;
+      const pullSpeed = 680 * dt;
       s.x += (dx / d) * pullSpeed;
       s.y += (dy / d) * pullSpeed;
     }
@@ -871,7 +950,7 @@ function update(dt) {
       const pts = 10 * ant.combo;
       ant.score += pts;
       playTone(540 + ant.combo * 32, 'sine', 0.1, 0.06, 780 + ant.combo * 35);
-      emitSparkles(s.x, s.y, 6, '#fef08a');
+      emitSparkles(s.x, s.y, 7, '#fef08a');
       addPopup(s.x, s.y - 12, `+${pts}`, '#fef08a');
     } else if (s.x < -50) {
       ant.combo = 1;
@@ -900,6 +979,7 @@ function update(dt) {
     addMushroom(w + 200 + Math.random() * 180);
   }
 
+  // Umbrella every 30 seconds
   if (umbrellaTimer >= UMBRELLA_INTERVAL && groundUmbrellas.length < 2) {
     umbrellaTimer = 0;
     const spawnX = w + 180;
@@ -925,17 +1005,18 @@ function update(dt) {
     return !hit && u.x > -80;
   });
 
+  // Brown sugar sack filled with sparkling sugar every 45 seconds -> 5s speed + 5s protective shield
   sugarSacks = sugarSacks.filter(ss => {
     const hit = Math.hypot(cx - ss.x, cy - (ss.y - 12)) < 46;
     if (hit) {
-      ant.sugarSackTime = POWERUP_DURATION;
-      ant.sackShieldTime = POWERUP_DURATION;
+      ant.sackBoostTime = BUFF_DURATION;
+      ant.sackShieldTime = BUFF_DURATION;
       ant.sugar += 5;
       ant.score += 100;
       ant.rainExposure = 0;
       playTone(520, 'triangle', 0.25, 0.08, 1040);
-      emitSparkles(ss.x, ss.y - 14, 12, '#fde047');
-      addPopup(ss.x, ss.y - 26, 'Shield +1 · Speed x2!', '#fde047');
+      emitSparkles(ss.x, ss.y - 14, 14, '#fde047');
+      addPopup(ss.x, ss.y - 28, 'SUGAR SACK! Speed + Shield (5s)', '#fde047');
     }
     return !hit && ss.x > -100;
   });
@@ -947,13 +1028,14 @@ function update(dt) {
     }
   }
 
+  // Magnet every 60 seconds (1 min) -> lasts 5 seconds
   collectorTools = collectorTools.filter(ct => {
     const hit = Math.hypot(cx - ct.x, cy - ct.y) < 42;
     if (hit) {
-      ant.autoCollectorTime = POWERUP_DURATION;
+      ant.magnetTime = BUFF_DURATION;
       playTone(440, 'triangle', 0.22, 0.08, 880);
-      emitSparkles(ct.x, ct.y, 10, '#7dd3fc');
-      addPopup(ct.x, ct.y - 18, 'MAGNET 5 SEC!', '#7dd3fc');
+      emitSparkles(ct.x, ct.y, 12, '#7dd3fc');
+      addPopup(ct.x, ct.y - 18, 'MAGNET ACTIVE (5s)!', '#7dd3fc');
     }
     return !hit && ct.x > -80;
   });
@@ -969,14 +1051,13 @@ function update(dt) {
     const inPatchX = (ant.x + ant.w - 10) > (wp.x - wp.width * 0.44) && (ant.x + 10) < (wp.x + wp.width * 0.44);
     const onGround = (ant.y + ant.h) >= groundY - 2;
     if (elapsed > 1.0 && inPatchX && onGround) {
-      if (hasSackShield()) {
-        ant.sackShieldTime = 0;
+      if (hasProtectiveShield()) {
         ant.vy = -12.5;
         ant.grounded = false;
         ant.jumpsLeft = 1;
         playTone(360, 'sine', 0.18, 0.08, 680);
         emitSparkles(wp.x, wp.y - 6, 10, '#fcd34d');
-        addPopup(ant.x + 20, ant.y - 24, 'SHIELD SAVED!', '#fcd34d');
+        addPopup(ant.x + 20, ant.y - 24, 'SHIELD PROTECTED!', '#fcd34d');
         return false;
       }
       finishRun(
@@ -1045,6 +1126,158 @@ function drawUmbrellaIcon(x, y, bobOffset = 0) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawBrownSugarSack(x, y, pulsePhase = 0) {
+  const scale = 1 + Math.sin(pulsePhase) * 0.05;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Brown sack body
+  ctx.fillStyle = '#8b4513';
+  ctx.strokeStyle = '#4a2511';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-11, -14);
+  ctx.quadraticCurveTo(-16, 2, -12, 10);
+  ctx.quadraticCurveTo(0, 13, 12, 10);
+  ctx.quadraticCurveTo(16, 2, 11, -14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tied sack neck
+  ctx.fillStyle = '#a0522d';
+  ctx.fillRect(-7, -18, 14, 5);
+
+  // Sparkling sugar grains peeking out at top
+  const sparklesLocal = [
+    { dx: -4, dy: -20 },
+    { dx: 3, dy: -21 },
+    { dx: 0, dy: -17 }
+  ];
+  sparklesLocal.forEach(pt => {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(pt.dx, pt.dy, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
+function drawAntWithLegsAndTorch() {
+  const isNight = !raining && cycleProgress >= 0.68;
+  const isEvening = !raining && cycleProgress >= 0.35 && cycleProgress < 0.68;
+  const lowLight = raining || isNight || isEvening;
+
+  ctx.save();
+  ctx.translate(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55);
+  ctx.rotate(ant.slopeAngle);
+  ctx.scale(1 / ant.squash, ant.squash);
+
+  // Protective shield aura during 5s sugar sack shield
+  if (hasProtectiveShield()) {
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(2, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Head torch beam (brighter in rain, evening, and night)
+  const beamAlpha = isNight ? 0.42 : (raining || isEvening) ? 0.28 : 0.16;
+  const torchGrad = ctx.createLinearGradient(16, -3, 125, 16);
+  torchGrad.addColorStop(0, `rgba(254, 240, 138, ${beamAlpha})`);
+  torchGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+  ctx.fillStyle = torchGrad;
+  ctx.beginPath();
+  ctx.moveTo(15, -4);
+  ctx.lineTo(125, -24);
+  ctx.lineTo(125, 24);
+  ctx.lineTo(15, 1);
+  ctx.closePath();
+  ctx.fill();
+
+  // 6 animated legs (front, middle, back pairs)
+  const stride = Math.sin(ant.step) * 5.5;
+  const counterStride = Math.sin(ant.step + Math.PI) * 5.5;
+  const legOffsets = [
+    { x: 5, swing: stride },
+    { x: 0, swing: counterStride },
+    { x: -5, swing: stride }
+  ];
+
+  ctx.strokeStyle = '#431407';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  legOffsets.forEach(leg => {
+    const footY = ant.grounded ? 11 : 8;
+    // Upper leg segment
+    ctx.beginPath();
+    ctx.moveTo(leg.x, 3);
+    ctx.lineTo(leg.x + leg.swing * 0.6, 8);
+    ctx.lineTo(leg.x + leg.swing, footY);
+    ctx.stroke();
+  });
+
+  // Abdomen (back)
+  ctx.fillStyle = '#9a3412';
+  ctx.beginPath();
+  ctx.ellipse(-11, 0, 9, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Thorax (middle)
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6.5, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Head (front)
+  ctx.fillStyle = '#9a3412';
+  ctx.beginPath();
+  ctx.ellipse(10, -1, 6.5, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye & antenna
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(12, -2.5, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#431407';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(14, -5);
+  ctx.quadraticCurveTo(18, -11, 21, -9);
+  ctx.stroke();
+
+  // Torch mounted on ant head
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(13, -5, 6, 4);
+  ctx.fillStyle = lowLight ? '#fef08a' : '#fde047';
+  ctx.beginPath();
+  ctx.arc(19.5, -3, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Open umbrella over ant when protected during rain
+  if (raining && ant.umbrellaActive) {
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(4, -22);
+    ctx.lineTo(4, -6);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(4, -22, 18, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.restore();
 }
 
@@ -1151,13 +1384,7 @@ function draw() {
   });
 
   sugarSacks.forEach(ss => {
-    ctx.save();
-    ctx.translate(ss.x, ss.y);
-    ctx.fillStyle = '#eab308';
-    ctx.beginPath();
-    ctx.arc(0, -8, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    drawBrownSugarSack(ss.x, ss.y, ss.pulse);
   });
 
   collectorTools.forEach(ct => {
@@ -1185,54 +1412,31 @@ function draw() {
     ctx.restore();
   });
 
+  // Sparkling sugar cubes
   sugars.forEach(s => {
     const bob = Math.sin(s.phase) * 3;
+    const sy = s.y + bob;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(s.x - s.size * 0.5, s.y - s.size * 0.5 + bob, s.size, s.size, 3);
+    ctx.roundRect(s.x - s.size * 0.5, sy - s.size * 0.5, s.size, s.size, 3);
     ctx.fill();
+    ctx.stroke();
+
+    // Sparkle glint on sugar
+    const glintAlpha = 0.45 + 0.55 * Math.abs(Math.sin(s.phase * 1.6));
+    ctx.strokeStyle = `rgba(250, 204, 21, ${glintAlpha})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(s.x + 4, sy - 9);
+    ctx.lineTo(s.x + 4, sy - 3);
+    ctx.moveTo(s.x + 1, sy - 6);
+    ctx.lineTo(s.x + 7, sy - 6);
     ctx.stroke();
   });
 
-  // Ant
-  ctx.save();
-  ctx.translate(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55);
-  ctx.rotate(ant.slopeAngle);
-  ctx.scale(1 / ant.squash, ant.squash);
-
-  ctx.fillStyle = '#9a3412';
-  ctx.beginPath();
-  ctx.ellipse(-11, 0, 9, 6.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#d97706';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 6.5, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#9a3412';
-  ctx.beginPath();
-  ctx.ellipse(10, -1, 6.5, 5.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Open umbrella over ant when protected during rain
-  if (raining && ant.umbrellaActive) {
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(4, -22);
-    ctx.lineTo(4, -6);
-    ctx.stroke();
-
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(4, -22, 18, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
+  drawAntWithLegsAndTorch();
 
   sparkles.forEach(sp => {
     ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
@@ -1275,4 +1479,5 @@ function loop(now) {
 resize();
 initRain();
 updateStatsUI();
+refreshAccountModal();
 requestAnimationFrame(loop);

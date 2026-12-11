@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ANT RUN — Are You Bored?</title>
+  <title>Ant Trail Adventure</title>
   <link rel="stylesheet" href="src/styles.css" />
 </head>
 <body>
@@ -14,8 +14,8 @@
     <div class="kid-cloud c2" aria-hidden="true"></div>
 
     <div class="login-top-bar">
-      <div class="kid-pill">ANT RUN · <span>ARE YOU BORED?</span></div>
-      <div class="kid-pill amber">Umbrellas Ready!</div>
+      <div class="kid-pill">ANT TRAIL ADVENTURE</div>
+      <div class="kid-pill amber">Umbrellas Every 30s</div>
     </div>
 
     <div class="login-center">
@@ -28,32 +28,32 @@
               <ellipse cx="43" cy="34" rx="7" ry="6.5" fill="#9a3412" stroke="#431407" stroke-width="2.5" />
               <circle cx="45" cy="32.5" r="2.2" fill="#ffffff" />
               <path d="M47 28C51 20 55 21 57 23" stroke="#431407" stroke-width="2.5" stroke-linecap="round" />
-              <path d="M12 42C24 25 42 15 56 17C52 30 36 42 12 42Z" fill="#4ade80" stroke="#14532d" stroke-width="2.2" />
+              <path d="M50 32L61 29L60 36L50 34Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.6" />
             </svg>
           </div>
           <div>
-            <h1>Ant Trail <span>Adventure!</span></h1>
-            <p class="sub">Jump puddles, grab sugar cubes &amp; stay protected from rain by collecting umbrellas!</p>
+            <h1>Ant Trail <span>Adventure</span></h1>
+            <p class="sub">Jump puddles, grab sparkling sugar &amp; collect umbrellas for rain protection!</p>
           </div>
         </div>
 
         <div class="kid-perks">
           <div class="kid-perk">
-            <b>Rain Shield</b>
-            <span>Collect Umbrellas</span>
+            <b>Every 30s</b>
+            <span>Umbrella</span>
           </div>
           <div class="kid-perk y">
-            <b>Every 40s</b>
-            <span>Shield +1 &amp; x2</span>
+            <b>Every 45s (5s)</b>
+            <span>Sugar Sack + Shield</span>
           </div>
           <div class="kid-perk b">
-            <b>50s / 55s</b>
-            <span>Magnet / Rain</span>
+            <b>Every 60s (5s)</b>
+            <span>Sugar Magnet</span>
           </div>
         </div>
 
         <div class="field">
-          <label for="runner-name">What's your name, explorer?</label>
+          <label for="runner-name">Runner Name</label>
           <input
             id="runner-name"
             type="text"
@@ -64,7 +64,7 @@
           />
         </div>
 
-        <button type="submit" class="kid-play-btn">Let's Go! →</button>
+        <button type="submit" class="kid-play-btn">Start Adventure →</button>
 
         <div class="kid-controls">
           <span class="kid-tag">Space / Tap = Jump</span>
@@ -85,7 +85,7 @@
   <main id="game-viewport">
     <div id="hud">
       <div class="hud-row">
-        <div class="badge"><strong id="hud-name">Player</strong></div>
+        <div class="badge"><strong id="hud-name">Runner</strong></div>
         <div class="badge score-pill">Score: <strong id="hud-score">0</strong></div>
         <div class="badge">Combo: <strong id="hud-combo">x1</strong></div>
         <div class="badge warm">Speed: <strong id="hud-speed">1.0x</strong></div>
@@ -96,8 +96,30 @@
         <div class="badge magnet" id="badge-magnet">Magnet: <strong id="hud-collector">Off</strong></div>
         <div class="badge shield" id="badge-shield">Shield: <strong id="hud-shield">Off</strong></div>
         <div class="badge">Sugar: <strong id="hud-sugar">0</strong></div>
+        <button class="sound-btn" id="account-toggle" type="button" title="Runner Account">Account</button>
         <button class="sound-btn" id="pause-toggle" type="button" title="Pause or Resume">Pause</button>
         <button class="sound-btn" id="sound-toggle" type="button" title="Toggle Sound">Sound On</button>
+      </div>
+    </div>
+
+    <div id="account-modal" aria-hidden="true">
+      <div class="account-card">
+        <h2>Runner Account</h2>
+        <p class="account-sub">Local profile saved on this browser for Ant Trail Adventure.</p>
+        <div class="account-stats">
+          <div class="stat-tile"><span>Active Runner</span><b id="acc-name">Runner</b></div>
+          <div class="stat-tile"><span>Best Score</span><b id="acc-best">0</b></div>
+          <div class="stat-tile"><span>Total Runs</span><b id="acc-runs">0</b></div>
+          <div class="stat-tile"><span>Total Sugar</span><b id="acc-sugar">0</b></div>
+        </div>
+        <div class="field">
+          <label for="account-name-input">Update Runner Name</label>
+          <input id="account-name-input" type="text" maxlength="24" placeholder="New runner name..." />
+        </div>
+        <div class="account-actions">
+          <button type="button" class="kid-play-btn" id="save-account-btn">Save Name</button>
+          <button type="button" class="account-close-btn" id="close-account-btn">Close</button>
+        </div>
       </div>
     </div>
 

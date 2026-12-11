@@ -224,7 +224,7 @@ body {
 
 .kid-perk b {
   display: block;
-  font-size: 12.5px;
+  font-size: 12px;
   color: #14532d;
   font-weight: 900;
 }
@@ -405,12 +405,12 @@ canvas {
 }
 
 .badge.leaf.active {
-  background: #dcfce7;
-  border-color: #16a34a;
+  background: #e0f2fe;
+  border-color: #0284c7;
 }
 
 .badge.leaf strong {
-  color: #15803d;
+  color: #0369a1;
 }
 
 .badge.magnet.active {
@@ -443,6 +443,71 @@ canvas {
   font-weight: 800;
   color: #14221c;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+}
+
+#account-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 38;
+  background: rgba(9, 26, 18, 0.72);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  touch-action: manipulation;
+}
+
+#account-modal.open {
+  display: flex;
+}
+
+.account-card {
+  width: 100%;
+  max-width: 440px;
+  background: #faf6ee;
+  border: 3px solid #16a34a;
+  border-radius: 26px;
+  padding: 24px;
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.35);
+}
+
+.account-card h2 {
+  font-size: 24px;
+  font-weight: 900;
+  color: #14532d;
+  margin-bottom: 4px;
+}
+
+.account-sub {
+  font-size: 13px;
+  color: #475569;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.account-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.account-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.account-close-btn {
+  padding: 13px 18px;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #14221c;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 #pause-banner {
