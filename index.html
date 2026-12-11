@@ -2,126 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ANT RUN — Are You Bored?</title>
-  <link rel="stylesheet" href="src/styles.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ant Trail Adventure</title>
+  <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
+  <canvas id="canvas"></canvas>
 
-  <section id="login-page">
-    <div class="sun-orb" aria-hidden="true"></div>
-    <div class="kid-cloud c1" aria-hidden="true"></div>
-    <div class="kid-cloud c2" aria-hidden="true"></div>
+  <div id="hud" class="hud hidden">
+    <span id="playerBadge" class="badge">Runner</span>
+    <span id="rainStatus" class="badge">Weather: Clear</span>
+    <button id="pauseBtn" type="button" class="btn-small">Pause</button>
+    <button id="soundBtn" type="button" class="btn-small">Sound: On</button>
+  </div>
 
-    <div class="login-top-bar">
-      <div class="kid-pill">ANT RUN · <span>ARE YOU BORED?</span></div>
-      <div class="kid-pill amber">10 Banana Leaves Ready!</div>
+  <div id="loginOverlay" class="overlay">
+    <form id="loginForm" class="card" autocomplete="off">
+      <h1>Ant Trail Adventure</h1>
+      <p class="subtitle">Enter your name to begin. Stay protected from rain by collecting umbrellas.</p>
+      <label for="playerNameInput" class="label">Your Name</label>
+      <input
+        id="playerNameInput"
+        type="text"
+        maxlength="24"
+        placeholder="Type your name"
+        required
+      />
+      <button id="startBtn" type="submit" class="btn-primary">Start Run</button>
+      <p id="formMessage" class="msg" aria-live="polite"></p>
+    </form>
+  </div>
+
+  <div id="endOverlay" class="overlay hidden">
+    <div class="card">
+      <h2 id="endTitle">Run Finished</h2>
+      <p id="endSummary" class="subtitle"></p>
+      <button id="playAgainBtn" type="button" class="btn-primary">Run Again</button>
+      <button id="changeNameBtn" type="button" class="btn-secondary">Change Name</button>
     </div>
+  </div>
 
-    <div class="login-center">
-      <form class="kid-card" id="login-form">
-        <div class="kid-card-top">
-          <div class="kid-mascot" aria-hidden="true">
-            <svg width="38" height="38" viewBox="0 0 64 64" fill="none">
-              <ellipse cx="20" cy="36" rx="10" ry="7.5" fill="#9a3412" stroke="#431407" stroke-width="2.5" />
-              <ellipse cx="32" cy="36" rx="6.5" ry="5.5" fill="#d97706" stroke="#431407" stroke-width="2.5" />
-              <ellipse cx="43" cy="34" rx="7" ry="6.5" fill="#9a3412" stroke="#431407" stroke-width="2.5" />
-              <circle cx="45" cy="32.5" r="2.2" fill="#ffffff" />
-              <path d="M47 28C51 20 55 21 57 23" stroke="#431407" stroke-width="2.5" stroke-linecap="round" />
-              <path d="M12 42C24 25 42 15 56 17C52 30 36 42 12 42Z" fill="#4ade80" stroke="#14532d" stroke-width="2.2" />
-            </svg>
-          </div>
-          <div>
-            <h1>Ant Trail <span>Adventure!</span></h1>
-            <p class="sub">Jump puddles, grab sugar cubes &amp; stay dry!</p>
-          </div>
-        </div>
-
-        <div class="kid-perks">
-          <div class="kid-perk">
-            <b>10 Leaves + 30s</b>
-            <span>Banana Leaf</span>
-          </div>
-          <div class="kid-perk y">
-            <b>Every 40s</b>
-            <span>Shield +1 &amp; x2</span>
-          </div>
-          <div class="kid-perk b">
-            <b>50s / 55s</b>
-            <span>Magnet / Rain</span>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="runner-name">What's your name, explorer?</label>
-          <input
-            id="runner-name"
-            type="text"
-            maxlength="24"
-            placeholder="Type your name..."
-            required
-            autocomplete="off"
-          />
-        </div>
-
-        <button type="submit" class="kid-play-btn">Let's Go! →</button>
-
-        <div class="kid-controls">
-          <span class="kid-tag">Space / Tap = Jump</span>
-          <span class="kid-tag">↓ = Fast Drop</span>
-          <span class="kid-tag">E = Boat</span>
-          <span class="kid-tag">P = Pause</span>
-        </div>
-      </form>
-    </div>
-
-    <svg class="scenery-hills" viewBox="0 0 1440 175" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0,175 L0,95 Q180,15 360,95 T720,95 T1080,95 T1440,95 L1440,175 Z" fill="#22c55e" />
-      <path d="M0,175 L0,118 Q130,50 260,118 T520,118 T780,118 T1040,118 T1300,118 T1440,118 L1440,175 Z" fill="#4ade80" />
-    </svg>
-    <div class="scenery-soil" aria-hidden="true"></div>
-  </section>
-
-  <main id="game-viewport">
-    <div id="hud">
-      <div class="hud-row">
-        <div class="badge"><strong id="hud-name">Player</strong></div>
-        <div class="badge score-pill">Score: <strong id="hud-score">0</strong></div>
-        <div class="badge">Combo: <strong id="hud-combo">x1</strong></div>
-        <div class="badge warm">Speed: <strong id="hud-speed">1.0x</strong></div>
-        <div class="badge">Phase: <strong id="hud-phase">Day</strong></div>
-      </div>
-      <div class="hud-row">
-        <div class="badge leaf active" id="badge-leaves">Leaves: <strong id="hud-leaves">10</strong></div>
-        <div class="badge magnet" id="badge-magnet">Magnet: <strong id="hud-collector">Off</strong></div>
-        <div class="badge shield" id="badge-shield">Shield: <strong id="hud-shield">Off</strong></div>
-        <div class="badge">Sugar: <strong id="hud-sugar">0</strong></div>
-        <button class="sound-btn" id="pause-toggle" type="button" title="Pause or Resume">Pause</button>
-        <button class="sound-btn" id="sound-toggle" type="button" title="Toggle Sound">Sound On</button>
-      </div>
-    </div>
-
-    <div id="pause-banner">Paused — Press [P] or click Pause to continue</div>
-
-    <div id="boat-prompt">Lake Boat Ready! Press [E] or ride right onto it!</div>
-
-    <div id="end-screen">
-      <div class="end-card">
-        <div class="best-tag" id="end-best-tag">Best Score: 0</div>
-        <h2 id="end-heading">Run Complete!</h2>
-        <p id="end-message">Jump cleanly over blue water patches and chain sugar combos!</p>
-        <div class="stats-3">
-          <div class="stat-tile"><span>Final Score</span><b id="end-score">0</b></div>
-          <div class="stat-tile"><span>Sugar</span><b id="end-sugar">0</b></div>
-          <div class="stat-tile"><span>Best Combo</span><b id="end-streak">x1</b></div>
-        </div>
-        <button class="kid-play-btn" id="play-again-btn">Play Again →</button>
-      </div>
-    </div>
-
-    <canvas id="canvas"></canvas>
-  </main>
-
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

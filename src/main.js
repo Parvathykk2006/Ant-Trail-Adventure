@@ -1,16 +1,42 @@
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
+const hudEl = document.getElementById("hud");
+const playerBadgeEl = document.getElementById("playerBadge");
+const rainStatusEl = document.getElementById("rainStatus");
+const pauseBtn = document.getElementById("pauseBtn");
+const soundBtn = document.getElementById("soundBtn");
+
+const loginOverlay = document.getElementById("loginOverlay");
+const loginForm = document.getElementById("loginForm");
+const playerNameInput = document.getElementById("playerNameInput");
+const formMessage = document.getElementById("formMessage");
+
+const endOverlay = document.getElementById("endOverlay");
+const endTitleEl = document.getElementById("endTitle");
+const endSummaryEl = document.getElementById("endSummary");
+const playAgainBtn = document.getElementById("playAgainBtn");
+const changeNameBtn = document.getElementById("changeNameBtn");
+
 let w = 1024;
 let h = 700;
 let groundY = Math.round(h * 0.77);
 
+let playerName = "";
 let activeGame = false;
 let ended = false;
 let paused = false;
+let soundEnabled = true;
+
 let elapsed = 0;
 let score = 0;
 let touchStartY = null;
+
+// Rain & umbrella protection state
+let isRaining = false;
+let weatherTimer = 0;
+let umbrellaCharges = 0;
+let rainExposure = 0;
 
 const ant = {
   x: 160,
@@ -25,12 +51,14 @@ const ant = {
 
 let waterPatches = [];
 let sugarItems = [];
+let umbrellas = [];
 let mountains = [];
 let lake = null;
 
 let audioCtx = null;
 
 function unlockAudio() {
+  if (!soundEnabled) return;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) return;
   if (!audioCtx) {
@@ -42,7 +70,7 @@ function unlockAudio() {
 }
 
 function playTone(freq = 520, duration = 0.08, type = "triangle", gainValue = 0.06) {
-  if (!audioCtx || audioCtx.state !== "running") return;
+  if (!soundEnabled || !audioCtx || audioCtx.state !== "running") return;
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.type = type;
@@ -53,6 +81,28 @@ function playTone(freq = 520, duration = 0.08, type = "triangle", gainValue = 0.
   gain.connect(audioCtx.destination);
   osc.start();
   osc.stop(audioCtx.currentTime + duration);
+}
+
+function updateHud() {
+  if (playerBadgeEl) {
+    playerBadgeEl.textContent = playerName || "Runner";
+  }
+  if (rainStatusEl) {
+    if (!isRaining) {
+      rainStatusEl.textContent =
+        umbrellaCharges > 0 ? `Clear | Umbrellas: ${umbrellaCharges}` : "Weather: Clear";
+    } else if (umbrellaCharges > 0) {
+      rainStatusEl.textContent = `Rain: Umbrella Active (${umbrellaCharges})`;
+    } else {
+      rainStatusEl.textContent = "Rain: Collect an Umbrella!";
+    }
+  }
+  if (pauseBtn) {
+    pauseBtn.textContent = paused ? "Resume" : "Pause";
+  }
+  if (soundBtn) {
+    soundBtn.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+  }
 }
 
 function resize() {
@@ -110,6 +160,15 @@ function addSugarArc(startX, count = 3, elevated = false) {
   }
 }
 
+function addUmbrella(x, yOffset = 46) {
+  umbrellas.push({
+    x,
+    y: groundY - yOffset,
+    r: 14,
+    collected: false
+  });
+}
+
 function addMountain(x) {
   mountains.push({
     x,
@@ -139,6 +198,10 @@ function resetRun() {
   ended = false;
   paused = false;
   activeGame = true;
+  isRaining = false;
+  weatherTimer = 0;
+  umbrellaCharges = 1;
+  rainExposure = 0;
 
   ant.x = Math.min(160, Math.max(64, Math.round(w * 0.2)));
   ant.y = groundY - ant.h;
@@ -148,13 +211,20 @@ function resetRun() {
 
   waterPatches = [];
   sugarItems = [];
+  umbrellas = [];
   mountains = [];
 
   const firstSafeX = Math.max(ant.x + 260, Math.round(w * 0.78));
   addWaterPatch(firstSafeX);
   addSugarArc(ant.x + 120, 3, false);
+  addUmbrella(ant.x + 220, 48);
   addMountain(firstSafeX + 260);
   lake = createLakeInstance(firstSafeX + 520);
+
+  if (loginOverlay) loginOverlay.classList.add("hidden");
+  if (endOverlay) endOverlay.classList.add("hidden");
+  if (hudEl) hudEl.classList.remove("hidden");
+  updateHud();
 }
 
 function triggerJump() {
@@ -177,13 +247,20 @@ function triggerFastDrop() {
   }
 }
 
-function triggerEnd(reason = "Game Over") {
+function triggerEnd(reason = "Run Over") {
+  if (ended) return;
   ended = true;
   activeGame = false;
   playTone(180, 0.22, "sawtooth", 0.07);
-  const statusEl = document.getElementById("status");
-  if (statusEl) {
-    statusEl.textContent = `${reason} — Score: ${score}`;
+
+  if (endTitleEl) {
+    endTitleEl.textContent = reason;
+  }
+  if (endSummaryEl) {
+    endSummaryEl.textContent = `${playerName || "Runner"} scored ${score} points.`;
+  }
+  if (endOverlay) {
+    endOverlay.classList.remove("hidden");
   }
 }
 
@@ -193,6 +270,44 @@ function update(dt) {
   elapsed += dt;
   const scrollSpeed = 230 + Math.min(140, elapsed * 4);
   score += Math.floor(dt * 12);
+
+  // Rain cycle after 6s startup buffer
+  if (elapsed > 6) {
+    weatherTimer += dt;
+    if (!isRaining && weatherTimer >= 10) {
+      isRaining = true;
+      weatherTimer = 0;
+      rainExposure = 0;
+      if (umbrellas.length === 0) {
+        addUmbrella(w + 120, 52);
+      }
+      updateHud();
+    } else if (isRaining && weatherTimer >= 8) {
+      isRaining = false;
+      weatherTimer = 0;
+      rainExposure = 0;
+      updateHud();
+    }
+  }
+
+  // Rain protection via collected umbrellas
+  if (isRaining) {
+    if (umbrellaCharges > 0) {
+      rainExposure = 0;
+      // Consume 1 umbrella charge every 4 seconds of active rain protection
+      if (weatherTimer > 0 && Math.floor(weatherTimer / 4) > Math.floor((weatherTimer - dt) / 4)) {
+        umbrellaCharges = Math.max(0, umbrellaCharges - 1);
+        playTone(600, 0.06, "sine", 0.04);
+      }
+    } else {
+      rainExposure += dt;
+      if (rainExposure >= 2.2) {
+        triggerEnd("Caught in the rain without an umbrella");
+        return;
+      }
+    }
+  }
+  updateHud();
 
   // Ant vertical physics
   if (!ant.grounded || lake?.boatCrossing) {
@@ -264,7 +379,7 @@ function update(dt) {
     const onGround = ant.y + ant.h >= groundY - 2;
 
     if (elapsed > 1.0 && !lake?.boatCrossing && inPatchX && onGround) {
-      triggerEnd("Hit a water patch");
+      triggerEnd("Stepped into a water patch");
       return false;
     }
 
@@ -275,6 +390,28 @@ function update(dt) {
     const spawnX = Math.max(w + 180, (waterPatches.at(-1)?.x || w) + 340 + Math.random() * 140);
     addWaterPatch(spawnX);
     addSugarArc(spawnX - 110, 3, true);
+  }
+
+  // Scroll & collect umbrellas
+  umbrellas = umbrellas.filter((umb) => {
+    umb.x -= scrollSpeed * dt;
+    umb.y = groundY - 48;
+    const dx = umb.x - (ant.x + ant.w * 0.5);
+    const dy = umb.y - (ant.y + ant.h * 0.5);
+    if (!umb.collected && Math.hypot(dx, dy) < umb.r + 22) {
+      umb.collected = true;
+      umbrellaCharges += 1;
+      rainExposure = 0;
+      score += 30;
+      playTone(780, 0.09, "triangle", 0.06);
+      updateHud();
+      return false;
+    }
+    return !umb.collected && umb.x > -60;
+  });
+
+  if (umbrellas.length === 0 && Math.random() < dt * 0.28) {
+    addUmbrella(w + 140, 48);
   }
 
   // Scroll & collect sugar items
@@ -307,12 +444,12 @@ function draw() {
   ctx.clearRect(0, 0, w, h);
 
   // Sky
-  ctx.fillStyle = "#dff3ff";
+  ctx.fillStyle = isRaining ? "#94a3b8" : "#dff3ff";
   ctx.fillRect(0, 0, w, groundY);
 
   // Mountains
   mountains.forEach((m) => {
-    ctx.fillStyle = "#9bb8cf";
+    ctx.fillStyle = isRaining ? "#64748b" : "#9bb8cf";
     ctx.beginPath();
     ctx.moveTo(m.x - m.width * 0.5, m.baseY);
     ctx.lineTo(m.x, m.baseY - m.height);
@@ -344,6 +481,22 @@ function draw() {
     ctx.fill();
   });
 
+  // Collectible umbrellas
+  umbrellas.forEach((umb) => {
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(umb.x, umb.y);
+    ctx.lineTo(umb.x, umb.y + 15);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.arc(umb.x, umb.y, umb.r, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+  });
+
   // Sugar items
   sugarItems.forEach((item) => {
     ctx.fillStyle = "#ffffff";
@@ -361,6 +514,36 @@ function draw() {
   ctx.ellipse(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55, ant.w * 0.45, ant.h * 0.35, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // Active umbrella shield over ant when protected during rain
+  if (isRaining && umbrellaCharges > 0) {
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ant.x + ant.w * 0.5, ant.y - 16);
+    ctx.lineTo(ant.x + ant.w * 0.5, ant.y + 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.arc(ant.x + ant.w * 0.5, ant.y - 16, 18, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Rain streaks
+  if (isRaining) {
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 36; i++) {
+      const rx = ((i * 97 + elapsed * 320) % w);
+      const ry = ((i * 61 + elapsed * 640) % groundY);
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4, ry + 14);
+      ctx.stroke();
+    }
+  }
+
   // Score
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 18px sans-serif";
@@ -376,8 +559,61 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+// Login form handling (supports both submit and button click)
+if (loginForm) {
+  loginForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const cleaned = (playerNameInput?.value || "").trim();
+    if (!cleaned) {
+      if (formMessage) formMessage.textContent = "Please enter your name to start.";
+      playerNameInput?.focus();
+      return;
+    }
+    playerName = cleaned;
+    if (formMessage) formMessage.textContent = "";
+    unlockAudio();
+    resetRun();
+  });
+}
+
+if (playAgainBtn) {
+  playAgainBtn.addEventListener("click", () => {
+    unlockAudio();
+    resetRun();
+  });
+}
+
+if (changeNameBtn) {
+  changeNameBtn.addEventListener("click", () => {
+    activeGame = false;
+    ended = false;
+    paused = false;
+    if (endOverlay) endOverlay.classList.add("hidden");
+    if (hudEl) hudEl.classList.add("hidden");
+    if (loginOverlay) loginOverlay.classList.remove("hidden");
+    playerNameInput?.focus();
+  });
+}
+
+if (pauseBtn) {
+  pauseBtn.addEventListener("click", () => {
+    if (!activeGame || ended) return;
+    paused = !paused;
+    updateHud();
+  });
+}
+
+if (soundBtn) {
+  soundBtn.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    if (soundEnabled) unlockAudio();
+    updateHud();
+  });
+}
+
 // Keyboard controls
 window.addEventListener("keydown", (e) => {
+  if (!activeGame || ended) return;
   if (e.code === "Space" || e.code === "ArrowUp") {
     e.preventDefault();
     triggerJump();
@@ -386,19 +622,19 @@ window.addEventListener("keydown", (e) => {
     triggerFastDrop();
   } else if (e.code === "KeyP") {
     paused = !paused;
+    updateHud();
   }
 });
 
-// Mobile touch & pointer controls
+// Mobile touch & pointer controls on canvas only (never blocking login form/buttons)
 canvas.addEventListener(
   "pointerdown",
   (e) => {
+    if (!activeGame || ended || paused) return;
     e.preventDefault();
     unlockAudio();
     touchStartY = e.clientY;
-    if (activeGame && !ended && !paused) {
-      triggerJump();
-    }
+    triggerJump();
   },
   { passive: false }
 );
@@ -419,15 +655,6 @@ canvas.addEventListener("pointerup", () => {
   touchStartY = null;
 });
 
-// Start button hookup (if present in index.html)
-const startBtn = document.getElementById("startBtn");
-if (startBtn) {
-  startBtn.addEventListener("click", () => {
-    unlockAudio();
-    resetRun();
-  });
-}
-
 window.addEventListener("resize", resize);
 if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", resize);
@@ -435,3 +662,4 @@ if (window.visualViewport) {
 
 resize();
 requestAnimationFrame(loop);
+
