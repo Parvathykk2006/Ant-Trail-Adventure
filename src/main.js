@@ -1,109 +1,124 @@
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
-
-const hudEl = document.getElementById("hud");
-const playerBadgeEl = document.getElementById("playerBadge");
-const rainStatusEl = document.getElementById("rainStatus");
-const pauseBtn = document.getElementById("pauseBtn");
-const soundBtn = document.getElementById("soundBtn");
-
-const loginOverlay = document.getElementById("loginOverlay");
-const loginForm = document.getElementById("loginForm");
-const playerNameInput = document.getElementById("playerNameInput");
-const formMessage = document.getElementById("formMessage");
-
-const endOverlay = document.getElementById("endOverlay");
-const endTitleEl = document.getElementById("endTitle");
-const endSummaryEl = document.getElementById("endSummary");
-const playAgainBtn = document.getElementById("playAgainBtn");
-const changeNameBtn = document.getElementById("changeNameBtn");
-
-let w = 1024;
-let h = 700;
-let groundY = Math.round(h * 0.77);
-
-let playerName = "";
-let activeGame = false;
-let ended = false;
-let paused = false;
-let soundEnabled = true;
-
-let elapsed = 0;
-let score = 0;
-let touchStartY = null;
-
-// Rain & umbrella protection state
-let isRaining = false;
-let weatherTimer = 0;
-let umbrellaCharges = 0;
-let rainExposure = 0;
-
-const ant = {
-  x: 160,
-  y: groundY - 28,
-  w: 36,
-  h: 28,
-  vy: 0,
-  grounded: true,
-  jumpsUsed: 0,
-  maxJumps: 2
+const safeStorage = {
+  get(key) {
+    try { return window.localStorage.getItem(key); } catch (_) { return null; }
+  },
+  set(key, val) {
+    try { window.localStorage.setItem(key, val); } catch (_) {}
+  }
 };
 
-let waterPatches = [];
-let sugarItems = [];
-let umbrellas = [];
-let mountains = [];
-let lake = null;
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
 
+const loginPage = document.getElementById('login-page');
+const loginForm = document.getElementById('login-form');
+const runnerNameInput = document.getElementById('runner-name');
+
+const hudName = document.getElementById('hud-name');
+const hudScore = document.getElementById('hud-score');
+const hudCombo = document.getElementById('hud-combo');
+const hudSpeed = document.getElementById('hud-speed');
+const hudPhase = document.getElementById('hud-phase');
+const hudLeaves = document.getElementById('hud-leaves');
+const hudCollector = document.getElementById('hud-collector');
+const hudShield = document.getElementById('hud-shield');
+const hudSugar = document.getElementById('hud-sugar');
+const badgeLeaves = document.getElementById('badge-leaves');
+const badgeMagnet = document.getElementById('badge-magnet');
+const badgeShield = document.getElementById('badge-shield');
+const pauseToggle = document.getElementById('pause-toggle');
+const pauseBanner = document.getElementById('pause-banner');
+const soundToggle = document.getElementById('sound-toggle');
+const boatPrompt = document.getElementById('boat-prompt');
+
+const endScreen = document.getElementById('end-screen');
+const endBestTag = document.getElementById('end-best-tag');
+const endHeading = document.getElementById('end-heading');
+const endMessage = document.getElementById('end-message');
+const endScore = document.getElementById('end-score');
+const endSugar = document.getElementById('end-sugar');
+const endStreak = document.getElementById('end-streak');
+const playAgainBtn = document.getElementById('play-again-btn');
+
+let soundEnabled = true;
+let paused = false;
 let audioCtx = null;
+let touchStartY = null;
 
-function unlockAudio() {
-  if (!soundEnabled) return;
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) return;
-  if (!audioCtx) {
-    audioCtx = new AudioContextClass();
-  }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume().catch(() => {});
-  }
-}
-
-function playTone(freq = 520, duration = 0.08, type = "triangle", gainValue = 0.06) {
-  if (!soundEnabled || !audioCtx || audioCtx.state !== "running") return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  gain.gain.setValueAtTime(gainValue, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + duration);
-}
-
-function updateHud() {
-  if (playerBadgeEl) {
-    playerBadgeEl.textContent = playerName || "Runner";
-  }
-  if (rainStatusEl) {
-    if (!isRaining) {
-      rainStatusEl.textContent =
-        umbrellaCharges > 0 ? `Clear | Umbrellas: ${umbrellaCharges}` : "Weather: Clear";
-    } else if (umbrellaCharges > 0) {
-      rainStatusEl.textContent = `Rain: Umbrella Active (${umbrellaCharges})`;
-    } else {
-      rainStatusEl.textContent = "Rain: Collect an Umbrella!";
+function playTone(freq, type = 'sine', duration = 0.11, gainVal = 0.06, slideTo = null) {
+  if (!soundEnabled || paused) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), audioCtx.currentTime + duration);
     }
-  }
-  if (pauseBtn) {
-    pauseBtn.textContent = paused ? "Resume" : "Pause";
-  }
-  if (soundBtn) {
-    soundBtn.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
-  }
+    gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (_) {}
 }
+
+function togglePause() {
+  if (!activeGame || ended) return;
+  paused = !paused;
+  pauseToggle.textContent = paused ? 'Resume' : 'Pause';
+  pauseBanner.style.display = paused ? 'block' : 'none';
+}
+
+pauseToggle.addEventListener('click', togglePause);
+
+soundToggle.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  soundToggle.textContent = soundEnabled ? 'Sound On' : 'Muted';
+});
+
+let w = window.innerWidth || 1024;
+let h = window.innerHeight || 700;
+let groundY = Math.round(h * 0.77);
+
+const INITIAL_UMBRELLAS = 2;
+const UMBRELLA_INTERVAL = 22.0;
+const SACK_INTERVAL = 40.0;
+const MAGNET_INTERVAL = 50.0;
+const RAIN_INTERVAL = 55.0;
+const RAIN_SHOWER_DURATION = 8.0;
+const POWERUP_DURATION = 5.0;
+
+const ant = {
+  x: 180,
+  y: groundY - 26,
+  vy: 0,
+  w: 44,
+  h: 26,
+  grounded: true,
+  jumpsLeft: 2,
+  squash: 1,
+  slopeAngle: 0,
+  step: 0,
+  score: 0,
+  sugar: 0,
+  combo: 1,
+  bestCombo: 1,
+  umbrellas: INITIAL_UMBRELLAS,
+  umbrellaActive: false,
+  sackShieldTime: 0,
+  sugarSackTime: 0,
+  autoCollectorTime: 0,
+  rainExposure: 0,
+  rainUsedUmbrellaThisShower: false
+};
+
+let lake = null;
 
 function resize() {
   const oldGround = groundY || Math.round((window.innerHeight || 700) * 0.77);
@@ -115,8 +130,6 @@ function resize() {
   h = canvas.height = Math.max(320, Math.round(vh || 700));
   groundY = Math.round(h * 0.77);
 
-  ant.x = Math.min(160, Math.max(64, Math.round(w * 0.2)));
-
   if (ant.grounded) {
     ant.y = groundY - ant.h;
     ant.vy = 0;
@@ -126,141 +139,490 @@ function resize() {
       ant.y = groundY - ant.h;
       ant.vy = 0;
       ant.grounded = true;
-      ant.jumpsUsed = 0;
+      ant.jumpsLeft = 2;
     }
   }
-
-  waterPatches.forEach((wp) => {
-    wp.y = groundY + 2;
-  });
-
-  if (lake) {
-    lake.boatY = groundY + 6;
-  }
+  waterPatches.forEach(wp => { wp.y = groundY + 2; });
+  if (lake) lake.boatY = groundY + 6;
 }
 
-function addWaterPatch(x) {
-  waterPatches.push({
-    x,
-    y: groundY + 2,
-    width: 76
-  });
+window.addEventListener('resize', resize);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', resize);
 }
 
-function addSugarArc(startX, count = 3, elevated = false) {
-  for (let i = 0; i < count; i++) {
-    const x = startX + i * 44;
-    const arcOffset = elevated ? Math.sin((i / Math.max(1, count - 1)) * Math.PI) * 56 : 0;
-    sugarItems.push({
-      x,
-      y: groundY - 26 - arcOffset,
-      r: 8,
-      collected: false
-    });
-  }
+function isTypingInInput() {
+  const active = document.activeElement;
+  return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
 }
 
-function addUmbrella(x, yOffset = 46) {
-  umbrellas.push({
-    x,
-    y: groundY - yOffset,
-    r: 14,
-    collected: false
-  });
-}
+let activeGame = false;
+let ended = false;
+let playerName = 'Runner';
+let bestScore = Number(safeStorage.get('ant_run_best') || 0);
+let elapsed = 0;
 
-function addMountain(x) {
-  mountains.push({
-    x,
-    baseY: groundY,
-    width: 150,
-    height: 110
-  });
-}
+let umbrellaTimer = 0;
+let sackTimer = 0;
+let magnetTimer = 0;
+let rainCycleTimer = 0;
+let rainActiveTimer = 0;
 
-function createLakeInstance(startX) {
-  return {
-    x: startX,
-    width: 190,
-    boatX: startX + 18,
-    boatY: groundY + 6,
-    boatWidth: 46,
-    boatSpeed: 150,
-    boatActive: true,
-    boatCrossing: false,
-    boatDone: false
-  };
-}
+const LIGHT_CYCLE_DURATION = 12.0;
+let cycleProgress = 0;
+let raining = false;
+let distanceTravelled = 0;
+let hudSyncTimer = 0;
 
-function resetRun() {
-  elapsed = 0;
-  score = 0;
-  ended = false;
-  paused = false;
-  activeGame = true;
-  isRaining = false;
-  weatherTimer = 0;
-  umbrellaCharges = 1;
-  rainExposure = 0;
-
-  ant.x = Math.min(160, Math.max(64, Math.round(w * 0.2)));
-  ant.y = groundY - ant.h;
-  ant.vy = 0;
-  ant.grounded = true;
-  ant.jumpsUsed = 0;
-
-  waterPatches = [];
-  sugarItems = [];
-  umbrellas = [];
-  mountains = [];
-
-  const firstSafeX = Math.max(ant.x + 260, Math.round(w * 0.78));
-  addWaterPatch(firstSafeX);
-  addSugarArc(ant.x + 120, 3, false);
-  addUmbrella(ant.x + 220, 48);
-  addMountain(firstSafeX + 260);
-  lake = createLakeInstance(firstSafeX + 520);
-
-  if (loginOverlay) loginOverlay.classList.add("hidden");
-  if (endOverlay) endOverlay.classList.add("hidden");
-  if (hudEl) hudEl.classList.remove("hidden");
-  updateHud();
+function getWeatherPhase() {
+  if (raining) return 'Rain';
+  if (cycleProgress < 0.35) return 'Day';
+  if (cycleProgress < 0.68) return 'Evening';
+  return 'Night';
 }
 
 function triggerJump() {
-  unlockAudio();
   if (!activeGame || ended || paused) return;
-  if (ant.jumpsUsed < ant.maxJumps) {
-    ant.vy = ant.jumpsUsed === 0 ? -560 : -500;
+  if (lake && lake.riding) return;
+
+  if (lake && !lake.riding && !lake.crossed && !lake.used && Math.abs(ant.x - lake.boatX) < 120) {
+    boardLakeBoat();
+    return;
+  }
+
+  if (ant.grounded) {
+    ant.vy = -13.6;
     ant.grounded = false;
-    ant.jumpsUsed += 1;
-    playTone(ant.jumpsUsed === 1 ? 480 : 640, 0.09, "triangle", 0.06);
+    ant.jumpsLeft = 1;
+    ant.squash = 0.78;
+    playTone(340, 'triangle', 0.13, 0.07, 560);
+    emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 5, '#dcfce7');
+    waterPatches.forEach(wp => {
+      if (Math.abs(wp.x - ant.x) < 240) wp.jumped = true;
+    });
+  } else if (ant.jumpsLeft > 0) {
+    ant.vy = -12.4;
+    ant.jumpsLeft = 0;
+    ant.squash = 0.82;
+    playTone(480, 'triangle', 0.14, 0.07, 760);
+    emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 7, '#fef08a');
   }
 }
 
 function triggerFastDrop() {
-  unlockAudio();
+  if (!activeGame || ended || paused || ant.grounded) return;
+  ant.vy = Math.max(ant.vy, 15.5);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (isTypingInInput()) return;
+
+  if (['Space', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'KeyE', 'KeyP'].includes(e.code)) {
+    e.preventDefault();
+  }
+  if (e.repeat) return;
+
+  if (e.code === 'KeyP') {
+    togglePause();
+  } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    triggerJump();
+  } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+    triggerFastDrop();
+  } else if (e.code === 'KeyE' && activeGame && !ended && !paused) {
+    boardLakeBoat();
+  }
+});
+
+canvas.addEventListener('pointerdown', (e) => {
   if (!activeGame || ended || paused) return;
-  if (!ant.grounded) {
-    ant.vy = Math.max(ant.vy + 420, 680);
-    playTone(260, 0.07, "sawtooth", 0.04);
+  e.preventDefault();
+  touchStartY = e.clientY;
+  triggerJump();
+}, { passive: false });
+
+canvas.addEventListener('pointermove', (e) => {
+  if (touchStartY === null || !activeGame || ended || paused) return;
+  if (e.clientY - touchStartY > 36) {
+    triggerFastDrop();
+    touchStartY = null;
+  }
+}, { passive: true });
+
+canvas.addEventListener('pointerup', () => {
+  touchStartY = null;
+});
+
+let sugars = [];
+let groundUmbrellas = [];
+let sugarSacks = [];
+let collectorTools = [];
+let mushrooms = [];
+let waterPatches = [];
+let sparkles = [];
+let popups = [];
+let mountains = [];
+let rain = [];
+
+function addPopup(x, y, text, color = '#fef08a') {
+  if (popups.length > 10) popups.shift();
+  popups.push({
+    x,
+    y,
+    vy: -44,
+    text,
+    color,
+    life: 1.0,
+    maxLife: 1.0
+  });
+}
+
+function initRain() {
+  rain = Array.from({ length: 80 }, () => ({
+    x: Math.random() * Math.max(900, w),
+    y: Math.random() * Math.max(600, h),
+    len: 14 + Math.random() * 10,
+    spd: 10 + Math.random() * 4
+  }));
+}
+
+function getMountainElevation(m, screenX) {
+  const halfW = m.width * 0.5;
+  const centerX = m.x + halfW;
+  const dx = Math.abs(screenX - centerX);
+  if (dx >= halfW) return 0;
+  const u = 1 - dx / halfW;
+  return m.peakHeight * Math.pow(Math.sin(u * Math.PI * 0.5), 1.25);
+}
+
+function getTerrainSurfaceY(screenX) {
+  let surfaceY = groundY;
+  for (const m of mountains) {
+    const elev = getMountainElevation(m, screenX);
+    if (elev > 0) {
+      surfaceY = Math.min(surfaceY, groundY - elev);
+    }
+  }
+  return surfaceY;
+}
+
+function getSlopeAngleAt(screenX) {
+  const yLeft = getTerrainSurfaceY(screenX - 8);
+  const yRight = getTerrainSurfaceY(screenX + 8);
+  return Math.atan2(yRight - yLeft, 16);
+}
+
+function isNearWaterPatch(screenX) {
+  return waterPatches.some(wp => Math.abs(screenX - wp.x) < wp.width * 0.85);
+}
+
+function isSpotClearForPowerup(xPos) {
+  const nearWater = waterPatches.some(wp => Math.abs(xPos - wp.x) < 130);
+  const nearLake = lake && Math.abs(xPos - lake.x) < 250;
+  const nearUmbrella = groundUmbrellas.some(u => Math.abs(xPos - u.x) < 120);
+  const nearSack = sugarSacks.some(s => Math.abs(xPos - s.x) < 120);
+  const nearMagnet = collectorTools.some(c => Math.abs(xPos - c.x) < 120);
+  return !nearWater && !nearLake && !nearUmbrella && !nearSack && !nearMagnet;
+}
+
+function addUmbrellaPickup(xPos = w + 200) {
+  const surfY = getTerrainSurfaceY(xPos);
+  groundUmbrellas.push({
+    x: xPos,
+    y: surfY - 12,
+    bob: 0
+  });
+}
+
+function resetRun() {
+  ended = false;
+  paused = false;
+  pauseToggle.textContent = 'Pause';
+  pauseBanner.style.display = 'none';
+  endScreen.style.display = 'none';
+  boatPrompt.style.display = 'none';
+
+  elapsed = 0;
+  umbrellaTimer = 0;
+  sackTimer = 0;
+  magnetTimer = 0;
+  rainCycleTimer = 0;
+  rainActiveTimer = 0;
+
+  cycleProgress = 0;
+  raining = false;
+  distanceTravelled = 0;
+  hudSyncTimer = 0;
+
+  ant.x = Math.min(210, Math.round(w * 0.18));
+  ant.y = groundY - ant.h;
+  ant.vy = 0;
+  ant.grounded = true;
+  ant.jumpsLeft = 2;
+  ant.squash = 1;
+  ant.slopeAngle = 0;
+  ant.score = 0;
+  ant.sugar = 0;
+  ant.combo = 1;
+  ant.bestCombo = 1;
+  ant.umbrellas = INITIAL_UMBRELLAS;
+  ant.umbrellaActive = false;
+  ant.sackShieldTime = 0;
+  ant.sugarSackTime = 0;
+  ant.autoCollectorTime = 0;
+  ant.rainExposure = 0;
+  ant.rainUsedUmbrellaThisShower = false;
+
+  sugars = [];
+  groundUmbrellas = [];
+  sugarSacks = [];
+  collectorTools = [];
+  mushrooms = [];
+  waterPatches = [];
+  sparkles = [];
+  popups = [];
+  mountains = [];
+  lake = null;
+
+  const firstSafeX = Math.max(ant.x + 260, Math.round(w * 0.78));
+  addWaterPatch(firstSafeX);
+  addSugarArc(ant.x + 120, 3, false);
+  addUmbrellaPickup(Math.max(ant.x + 200, w * 0.55));
+  addMountain(firstSafeX + 260);
+
+  updateStatsUI();
+}
+
+function addSugarArc(startX, count = 4, highArc = false) {
+  for (let i = 0; i < count; i++) {
+    const sx = startX + i * 46;
+    const nearWater = isNearWaterPatch(sx);
+    const surf = getTerrainSurfaceY(sx);
+    const arcLift = nearWater
+      ? 56
+      : (highArc ? Math.sin((i / Math.max(1, count - 1)) * Math.PI) * 72 + 44 : 22);
+    sugars.push({
+      x: sx,
+      y: surf - arcLift,
+      size: 14,
+      phase: i * 0.6,
+      sparkTimer: 0.2
+    });
   }
 }
 
-function triggerEnd(reason = "Run Over") {
+function addMountain(xPos = w + 180) {
+  const mWidth = 340;
+  const peakHeight = 138;
+  mountains.push({ x: xPos, width: mWidth, peakHeight });
+
+  const steps = [-105, -52, 0, 52, 105];
+  const centerX = xPos + mWidth * 0.5;
+  steps.forEach((offset, idx) => {
+    const sx = centerX + offset;
+    sugars.push({
+      x: sx,
+      y: getTerrainSurfaceY(sx) - 22,
+      size: 14,
+      phase: idx * 0.65,
+      sparkTimer: 0.2
+    });
+  });
+}
+
+function addMushroom(xPos = w + 200) {
+  const surfY = getTerrainSurfaceY(xPos);
+  mushrooms.push({
+    x: xPos,
+    y: surfY,
+    bounceAnim: 0
+  });
+}
+
+function addCollectorTool(xPos = w + 220) {
+  const surfY = getTerrainSurfaceY(xPos);
+  collectorTools.push({
+    x: xPos,
+    y: surfY - 24,
+    bob: 0
+  });
+}
+
+function addSugarSack(xPos = w + 200) {
+  const surfY = getTerrainSurfaceY(xPos);
+  sugarSacks.push({
+    x: xPos,
+    y: surfY - 12,
+    pulse: 0
+  });
+}
+
+function addWaterPatch(xPos = w + 260) {
+  waterPatches.push({
+    x: xPos,
+    y: groundY + 2,
+    width: 76,
+    height: 12,
+    wave: Math.random() * Math.PI * 2,
+    jumped: false
+  });
+}
+
+function addLake() {
+  const lakeW = Math.min(340, Math.max(250, Math.round(w * 0.24)));
+  const startX = w + 80;
+  lake = {
+    x: startX,
+    width: lakeW,
+    boatX: startX + 16,
+    boatY: groundY + 6,
+    riding: false,
+    crossed: false,
+    used: false
+  };
+}
+
+function emitSparkles(x, y, count = 6, color = '#fef08a') {
+  for (let i = 0; i < count; i++) {
+    if (sparkles.length > 70) sparkles.shift();
+    const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const spd = 30 + Math.random() * 60;
+    sparkles.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 22,
+      life: 0.4 + Math.random() * 0.2,
+      maxLife: 0.6,
+      r: 2.2 + Math.random() * 1.8,
+      color
+    });
+  }
+}
+
+function boardLakeBoat() {
+  if (!lake || lake.riding || lake.crossed || lake.used) return;
+  if (Math.abs(ant.x - lake.boatX) < 130) {
+    lake.riding = true;
+    lake.used = true;
+    ant.grounded = false;
+    ant.vy = 0;
+    boatPrompt.style.display = 'none';
+    playTone(390, 'sine', 0.14, 0.07, 520);
+  }
+}
+
+function hasSackShield() {
+  return ant.sackShieldTime > 0;
+}
+
+function updateStatsUI() {
+  hudName.textContent = playerName;
+  hudScore.textContent = Math.floor(ant.score);
+  hudCombo.textContent = `x${ant.combo}`;
+  hudSugar.textContent = ant.sugar;
+  hudPhase.textContent = getWeatherPhase();
+  hudLeaves.textContent = ant.umbrellas;
+
+  if (ant.umbrellas > 0 || ant.umbrellaActive) {
+    badgeLeaves.classList.add('active');
+  } else {
+    badgeLeaves.classList.remove('active');
+  }
+
+  const boosted = ant.sugarSackTime > 0;
+  hudSpeed.textContent = boosted ? `Speed x2 (${Math.ceil(ant.sugarSackTime)}s)` : '1.0x';
+
+  if (ant.autoCollectorTime > 0) {
+    hudCollector.textContent = `${ant.autoCollectorTime.toFixed(1)}s`;
+    badgeMagnet.classList.add('active');
+  } else {
+    hudCollector.textContent = 'Off';
+    badgeMagnet.classList.remove('active');
+  }
+
+  if (ant.sackShieldTime > 0) {
+    hudShield.textContent = `Shield +1 (${Math.ceil(ant.sackShieldTime)}s)`;
+    badgeShield.classList.add('active');
+  } else if (raining && ant.umbrellaActive) {
+    hudShield.textContent = 'Umbrella Open';
+    badgeShield.classList.add('active');
+  } else if (ant.umbrellas > 0) {
+    hudShield.textContent = 'Umbrella Ready';
+    badgeShield.classList.add('active');
+  } else {
+    hudShield.textContent = 'Off';
+    badgeShield.classList.remove('active');
+  }
+}
+
+function finishRun(heading, msg) {
   if (ended) return;
   ended = true;
-  activeGame = false;
-  playTone(180, 0.22, "sawtooth", 0.07);
+  paused = false;
+  pauseToggle.textContent = 'Pause';
+  pauseBanner.style.display = 'none';
+  boatPrompt.style.display = 'none';
+  updateStatsUI();
+  playTone(240, 'sawtooth', 0.24, 0.07, 120);
 
-  if (endTitleEl) {
-    endTitleEl.textContent = reason;
+  const finalVal = Math.floor(ant.score);
+  if (finalVal > bestScore) {
+    bestScore = finalVal;
+    safeStorage.set('ant_run_best', String(bestScore));
   }
-  if (endSummaryEl) {
-    endSummaryEl.textContent = `${playerName || "Runner"} scored ${score} points.`;
+
+  endBestTag.textContent = `Best Score: ${bestScore}`;
+  endHeading.textContent = heading;
+  endMessage.textContent = msg;
+  endScore.textContent = finalVal;
+  endSugar.textContent = ant.sugar;
+  endStreak.textContent = `x${ant.bestCombo}`;
+  endScreen.style.display = 'flex';
+}
+
+function startGameFromForm(e) {
+  if (e) e.preventDefault();
+  const typed = (runnerNameInput?.value || '').trim();
+  playerName = typed || 'Ant Friend';
+  activeGame = true;
+  if (loginPage) {
+    loginPage.classList.add('slide-out');
   }
-  if (endOverlay) {
-    endOverlay.classList.remove("hidden");
+  resize();
+  initRain();
+  resetRun();
+}
+
+loginForm.addEventListener('submit', startGameFromForm);
+
+playAgainBtn.addEventListener('click', () => {
+  resize();
+  resetRun();
+});
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function mixRgb(a, b, t) {
+  return `rgb(${Math.round(lerp(a[0], b[0], t))}, ${Math.round(lerp(a[1], b[1], t))}, ${Math.round(lerp(a[2], b[2], t))})`;
+}
+
+function skyColors() {
+  const dayTop = [37, 128, 209], dayBot = [208, 239, 248];
+  const eveTop = [148, 66, 98], eveBot = [249, 164, 96];
+  const rainTop = [44, 62, 80], rainBot = [108, 132, 152];
+  const nightTop = [12, 20, 36], nightBot = [26, 40, 64];
+
+  if (raining) {
+    return { top: mixRgb(eveTop, rainTop, 0.85), bot: mixRgb(eveBot, rainBot, 0.85) };
+  }
+  if (cycleProgress < 0.35) {
+    const t = cycleProgress / 0.35;
+    return { top: mixRgb(dayTop, eveTop, t * 0.25), bot: mixRgb(dayBot, eveBot, t * 0.25) };
+  } else if (cycleProgress < 0.68) {
+    const t = (cycleProgress - 0.35) / 0.33;
+    return { top: mixRgb(dayTop, eveTop, t), bot: mixRgb(dayBot, eveBot, t) };
+  } else {
+    const t = (cycleProgress - 0.68) / 0.32;
+    return { top: mixRgb(eveTop, nightTop, t), bot: mixRgb(eveBot, nightBot, t) };
   }
 }
 
@@ -268,286 +630,637 @@ function update(dt) {
   if (!activeGame || ended || paused) return;
 
   elapsed += dt;
-  const scrollSpeed = 230 + Math.min(140, elapsed * 4);
-  score += Math.floor(dt * 12);
+  umbrellaTimer += dt;
+  sackTimer += dt;
+  magnetTimer += dt;
+  rainCycleTimer += dt;
 
-  // Rain cycle after 6s startup buffer
-  if (elapsed > 6) {
-    weatherTimer += dt;
-    if (!isRaining && weatherTimer >= 10) {
-      isRaining = true;
-      weatherTimer = 0;
-      rainExposure = 0;
-      if (umbrellas.length === 0) {
-        addUmbrella(w + 120, 52);
+  cycleProgress = (cycleProgress + dt / LIGHT_CYCLE_DURATION) % 1;
+
+  if (!raining && rainCycleTimer >= RAIN_INTERVAL) {
+    rainCycleTimer = 0;
+    raining = true;
+    rainActiveTimer = RAIN_SHOWER_DURATION;
+    ant.rainUsedUmbrellaThisShower = false;
+
+    if (ant.umbrellas > 0) {
+      ant.umbrellas -= 1;
+      ant.umbrellaActive = true;
+      ant.rainUsedUmbrellaThisShower = true;
+      ant.rainExposure = 0;
+      addPopup(ant.x + 20, ant.y - 28, 'UMBRELLA OPEN IN RAIN!', '#bae6fd');
+    } else if (hasSackShield()) {
+      ant.umbrellaActive = false;
+      ant.rainExposure = 0;
+      addPopup(ant.x + 20, ant.y - 28, 'SHIELD PROTECTED IN RAIN!', '#fde047');
+    } else {
+      ant.umbrellaActive = false;
+      if (groundUmbrellas.length === 0) {
+        addUmbrellaPickup(w + 120);
       }
-      updateHud();
-    } else if (isRaining && weatherTimer >= 8) {
-      isRaining = false;
-      weatherTimer = 0;
-      rainExposure = 0;
-      updateHud();
+      addPopup(ant.x + 20, ant.y - 28, 'RAIN! COLLECT AN UMBRELLA!', '#fca5a5');
     }
   }
 
-  // Rain protection via collected umbrellas
-  if (isRaining) {
-    if (umbrellaCharges > 0) {
-      rainExposure = 0;
-      // Consume 1 umbrella charge every 4 seconds of active rain protection
-      if (weatherTimer > 0 && Math.floor(weatherTimer / 4) > Math.floor((weatherTimer - dt) / 4)) {
-        umbrellaCharges = Math.max(0, umbrellaCharges - 1);
-        playTone(600, 0.06, "sine", 0.04);
-      }
+  if (raining) {
+    rainActiveTimer -= dt;
+    if (ant.umbrellaActive || hasSackShield()) {
+      ant.rainExposure = 0;
     } else {
-      rainExposure += dt;
-      if (rainExposure >= 2.2) {
-        triggerEnd("Caught in the rain without an umbrella");
+      ant.rainExposure += dt * 0.45;
+      if (ant.rainExposure >= 1) {
+        finishRun(
+          'Caught in Rain Without an Umbrella!',
+          `${playerName}, collect umbrellas to stay protected from rain showers!`
+        );
         return;
       }
     }
+
+    if (rainActiveTimer <= 0) {
+      raining = false;
+      rainActiveTimer = 0;
+      ant.umbrellaActive = false;
+    }
+  } else {
+    ant.rainExposure = Math.max(0, ant.rainExposure - dt * 0.6);
   }
-  updateHud();
 
-  // Ant vertical physics
-  if (!ant.grounded || lake?.boatCrossing) {
-    ant.vy += 1450 * dt;
-    ant.y += ant.vy * dt;
+  ant.squash += (1 - ant.squash) * Math.min(1, dt * 14);
+
+  if (ant.sugarSackTime > 0) {
+    ant.sugarSackTime = Math.max(0, ant.sugarSackTime - dt);
+  }
+  if (ant.sackShieldTime > 0) {
+    ant.sackShieldTime = Math.max(0, ant.sackShieldTime - dt);
+  }
+  if (ant.autoCollectorTime > 0) {
+    ant.autoCollectorTime = Math.max(0, ant.autoCollectorTime - dt);
   }
 
-  // Lake single-crossing boat logic
-  if (lake) {
-    lake.x -= scrollSpeed * dt;
-    lake.boatX -= scrollSpeed * dt;
-    lake.boatY = groundY + 6;
+  const mult = ant.sugarSackTime > 0 ? 2.0 : 1.0;
+  const frameScale = dt * 60;
 
-    const nearBoat =
-      lake.boatActive &&
-      !lake.boatCrossing &&
-      !lake.boatDone &&
-      Math.abs(ant.x + ant.w * 0.5 - (lake.boatX + lake.boatWidth * 0.5)) < 42 &&
-      ant.y + ant.h >= groundY - 24;
+  if (lake && lake.riding) {
+    ant.slopeAngle = 0;
+    lake.boatX += 4.6 * mult * frameScale;
+    lake.boatY = groundY + 6 + Math.sin(elapsed * 4.5) * 2.5;
+    ant.x = lake.boatX + 38;
+    ant.y = lake.boatY - ant.h + 2;
+    ant.step += dt * 5;
+    ant.score += dt * 25 * ant.combo;
 
-    if (nearBoat) {
-      lake.boatCrossing = true;
-      lake.boatActive = false;
-      ant.grounded = false;
+    if (lake.boatX + 105 >= lake.x + lake.width - 6) {
+      const landedX = Math.min(w * 0.42, Math.max(ant.x + 28, lake.boatX + 112));
+      lake.riding = false;
+      lake.crossed = true;
+      lake.used = true;
+      lake = null;
+      boatPrompt.style.display = 'none';
+      ant.x = landedX;
+      ant.y = getTerrainSurfaceY(ant.x + ant.w * 0.5) - ant.h;
       ant.vy = 0;
+      ant.grounded = true;
+      ant.jumpsLeft = 2;
+      addPopup(ant.x + 16, ant.y - 24, 'CROSSED LAKE! +50', '#86efac');
+      ant.score += 50;
+    }
+  } else {
+    const antFootX = ant.x + ant.w * 0.5;
+    const rawSlope = ant.grounded ? getSlopeAngleAt(antFootX) : 0;
+    ant.slopeAngle += (rawSlope - ant.slopeAngle) * Math.min(1, dt * 14);
+
+    const inclineFactor = ant.grounded
+      ? Math.max(0.85, Math.min(1.15, 1 - Math.sin(-ant.slopeAngle) * 0.25))
+      : 1.0;
+
+    const runSpeed = Math.max(3.2, 4.4 * mult * inclineFactor * frameScale);
+
+    distanceTravelled += runSpeed;
+    ant.score += (runSpeed * 0.18) * ant.combo;
+
+    sugars.forEach(s => { s.x -= runSpeed; });
+    groundUmbrellas.forEach(u => { u.x -= runSpeed; u.y = getTerrainSurfaceY(u.x) - 12; });
+    sugarSacks.forEach(ss => { ss.x -= runSpeed; ss.y = getTerrainSurfaceY(ss.x) - 12; });
+    collectorTools.forEach(ct => { ct.x -= runSpeed; ct.y = getTerrainSurfaceY(ct.x) - 24; });
+    mushrooms.forEach(ms => { ms.x -= runSpeed; ms.y = getTerrainSurfaceY(ms.x); });
+    waterPatches.forEach(wp => { wp.x -= runSpeed; wp.y = groundY + 2; });
+    mountains.forEach(m => { m.x -= runSpeed; });
+    sparkles.forEach(sp => { sp.x -= runSpeed * 0.4; });
+    if (lake) {
+      lake.x -= runSpeed;
+      lake.boatX -= runSpeed;
     }
 
-    if (lake.boatCrossing) {
-      lake.boatX += lake.boatSpeed * dt;
-      ant.x = lake.boatX + 4;
-      ant.y = lake.boatY - ant.h - 4;
+    const currentSurfY = getTerrainSurfaceY(ant.x + ant.w * 0.5);
 
-      const farShoreX = lake.x + lake.width + 16;
-      if (lake.boatX >= farShoreX) {
-        lake.boatCrossing = false;
-        lake.boatDone = true;
-        lake.boatActive = false;
-        ant.x = Math.min(Math.max(120, Math.round(w * 0.22)), farShoreX + 12);
-        ant.y = groundY - ant.h;
+    ant.vy += 0.58 * frameScale;
+    ant.y += ant.vy * frameScale;
+
+    const overLake = lake && !lake.crossed && !lake.used &&
+      ant.x + ant.w * 0.6 > lake.x + 8 &&
+      ant.x + ant.w * 0.4 < lake.x + lake.width - 8;
+
+    if (!overLake) {
+      if (ant.y + ant.h >= currentSurfY && ant.vy >= 0) {
+        if (!ant.grounded && ant.vy > 6) ant.squash = 0.82;
+        ant.y = currentSurfY - ant.h;
         ant.vy = 0;
         ant.grounded = true;
-        ant.jumpsUsed = 0;
-        playTone(720, 0.1, "sine", 0.06);
+        ant.jumpsLeft = 2;
+      } else if (ant.grounded && Math.abs((ant.y + ant.h) - currentSurfY) <= 12 && ant.vy < 0) {
+        ant.y = currentSurfY - ant.h;
+        ant.vy = 0;
+      } else if (ant.y + ant.h < currentSurfY - 12) {
+        ant.grounded = false;
       }
+    } else if (ant.y + ant.h >= groundY - 2) {
+      lake.riding = true;
+      lake.used = true;
+      ant.vy = 0;
+      ant.grounded = false;
+      boatPrompt.style.display = 'none';
     }
 
-    if (lake.x + lake.width < -200) {
-      const nextLakeX = Math.max(w + 380, (waterPatches.at(-1)?.x || w) + 460);
-      lake = createLakeInstance(nextLakeX);
+    if (ant.grounded) {
+      ant.step += dt * 15 * mult * inclineFactor;
+    }
+
+    mountains = mountains.filter(m => m.x + m.width > -140);
+    if (lake && lake.x + lake.width < -150) lake = null;
+
+    if (!lake && distanceTravelled > 1600 && Math.floor(distanceTravelled / 2400) > Math.floor((distanceTravelled - runSpeed) / 2400)) {
+      addLake();
+    }
+
+    const lastMountain = mountains[mountains.length - 1];
+    const farFromLake = !lake || Math.abs((w + 180) - lake.x) > 380;
+    if ((!lastMountain || lastMountain.x + lastMountain.width < w - 340) && farFromLake && Math.random() < dt * 0.55) {
+      addMountain(w + 140);
+    }
+
+    sugars.forEach(s => {
+      s.phase += dt * 4.2;
+      s.sparkTimer -= dt;
+      if (s.sparkTimer <= 0) {
+        s.sparkTimer = 0.35 + Math.random() * 0.25;
+        if (sparkles.length < 65) {
+          sparkles.push({
+            x: s.x + (Math.random() - 0.5) * 20,
+            y: s.y + (Math.random() - 0.5) * 16,
+            vx: (Math.random() - 0.5) * 16,
+            vy: -14 - Math.random() * 18,
+            life: 0.35,
+            maxLife: 0.35,
+            r: 2,
+            color: '#fef08a'
+          });
+        }
+      }
+    });
+
+    groundUmbrellas.forEach(u => { u.bob += dt * 4; });
+    collectorTools.forEach(ct => { ct.bob += dt * 4.5; });
+    sugarSacks.forEach(ss => { ss.pulse += dt * 4.5; });
+    mushrooms.forEach(ms => {
+      if (ms.bounceAnim > 0) ms.bounceAnim = Math.max(0, ms.bounceAnim - dt * 4);
+    });
+    waterPatches.forEach(wp => {
+      wp.wave += dt * 3.5;
+      if (wp.x < ant.x - 40) wp.jumped = true;
+    });
+  }
+
+  sparkles.forEach(sp => {
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.life -= dt;
+  });
+  sparkles = sparkles.filter(sp => sp.life > 0);
+
+  popups.forEach(p => {
+    p.y += p.vy * dt;
+    p.life -= dt;
+  });
+  popups = popups.filter(p => p.life > 0);
+
+  if (lake && !lake.riding && !lake.crossed && !lake.used && Math.abs(ant.x - lake.boatX) < 160) {
+    boatPrompt.style.display = 'block';
+  } else {
+    boatPrompt.style.display = 'none';
+  }
+
+  const cx = ant.x + ant.w / 2;
+  const cy = ant.y + ant.h / 2;
+
+  sugars = sugars.filter(s => {
+    if (ant.autoCollectorTime > 0) {
+      const dx = cx - s.x;
+      const dy = cy - s.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const pullSpeed = 620 * dt;
+      s.x += (dx / d) * pullSpeed;
+      s.y += (dy / d) * pullSpeed;
+    }
+
+    const hit = Math.hypot(cx - s.x, cy - s.y) < 38;
+    if (hit) {
+      ant.sugar += 1;
+      ant.combo = Math.min(10, ant.combo + 1);
+      if (ant.combo > ant.bestCombo) ant.bestCombo = ant.combo;
+      const pts = 10 * ant.combo;
+      ant.score += pts;
+      playTone(540 + ant.combo * 32, 'sine', 0.1, 0.06, 780 + ant.combo * 35);
+      emitSparkles(s.x, s.y, 6, '#fef08a');
+      addPopup(s.x, s.y - 12, `+${pts}`, '#fef08a');
+    } else if (s.x < -50) {
+      ant.combo = 1;
+    }
+    return !hit && s.x > -60;
+  });
+  if (sugars.length < 5 && (!lake || Math.abs(w + 130 - lake.x) > 220)) {
+    addSugarArc(w + 120 + Math.random() * 140, 3 + Math.floor(Math.random() * 2), Math.random() > 0.55);
+  }
+
+  mushrooms = mushrooms.filter(ms => {
+    const hit = Math.hypot(cx - ms.x, (ant.y + ant.h) - (ms.y - 10)) < 34 && ant.vy >= -2;
+    if (hit) {
+      ant.vy = -17.5;
+      ant.grounded = false;
+      ant.jumpsLeft = 1;
+      ant.squash = 1.25;
+      ms.bounceAnim = 1;
+      playTone(300, 'sine', 0.2, 0.08, 740);
+      emitSparkles(ms.x, ms.y - 14, 9, '#f9a8d4');
+      addPopup(ms.x, ms.y - 34, 'SUPER BOUNCE!', '#f9a8d4');
+    }
+    return ms.x > -80;
+  });
+  if (mushrooms.length < 1 && Math.random() < dt * 0.22 && (!lake || Math.abs(w + 200 - lake.x) > 240)) {
+    addMushroom(w + 200 + Math.random() * 180);
+  }
+
+  if (umbrellaTimer >= UMBRELLA_INTERVAL && groundUmbrellas.length < 2) {
+    umbrellaTimer = 0;
+    const spawnX = w + 180;
+    if (isSpotClearForPowerup(spawnX)) {
+      addUmbrellaPickup(spawnX);
     }
   }
 
-  // Ground landing when not crossing boat
-  if (!lake?.boatCrossing && ant.y >= groundY - ant.h) {
-    ant.y = groundY - ant.h;
-    ant.vy = 0;
-    ant.grounded = true;
-    ant.jumpsUsed = 0;
+  groundUmbrellas = groundUmbrellas.filter(u => {
+    const hit = Math.hypot(cx - u.x, cy - (u.y - 14)) < 40;
+    if (hit) {
+      if (raining && !ant.umbrellaActive) {
+        ant.umbrellaActive = true;
+        ant.rainExposure = 0;
+        addPopup(u.x, u.y - 26, 'UMBRELLA OPEN! RAIN SHIELDED', '#bae6fd');
+      } else {
+        ant.umbrellas += 1;
+        addPopup(u.x, u.y - 26, '+1 UMBRELLA!', '#bae6fd');
+      }
+      playTone(420, 'sine', 0.16, 0.07, 660);
+      emitSparkles(u.x, u.y - 18, 8, '#bae6fd');
+    }
+    return !hit && u.x > -80;
+  });
+
+  sugarSacks = sugarSacks.filter(ss => {
+    const hit = Math.hypot(cx - ss.x, cy - (ss.y - 12)) < 46;
+    if (hit) {
+      ant.sugarSackTime = POWERUP_DURATION;
+      ant.sackShieldTime = POWERUP_DURATION;
+      ant.sugar += 5;
+      ant.score += 100;
+      ant.rainExposure = 0;
+      playTone(520, 'triangle', 0.25, 0.08, 1040);
+      emitSparkles(ss.x, ss.y - 14, 12, '#fde047');
+      addPopup(ss.x, ss.y - 26, 'Shield +1 · Speed x2!', '#fde047');
+    }
+    return !hit && ss.x > -100;
+  });
+  if (sackTimer >= SACK_INTERVAL && sugarSacks.length === 0) {
+    const spawnX = w + 210;
+    if (isSpotClearForPowerup(spawnX)) {
+      addSugarSack(spawnX);
+      sackTimer = 0;
+    }
   }
 
-  // Scroll & check water patches (with 1.0s startup grace)
-  waterPatches = waterPatches.filter((wp) => {
-    wp.x -= scrollSpeed * dt;
-    wp.y = groundY + 2;
-
-    const inPatchX =
-      ant.x + ant.w - 10 > wp.x - wp.width * 0.44 &&
-      ant.x + 10 < wp.x + wp.width * 0.44;
-    const onGround = ant.y + ant.h >= groundY - 2;
-
-    if (elapsed > 1.0 && !lake?.boatCrossing && inPatchX && onGround) {
-      triggerEnd("Stepped into a water patch");
-      return false;
+  collectorTools = collectorTools.filter(ct => {
+    const hit = Math.hypot(cx - ct.x, cy - ct.y) < 42;
+    if (hit) {
+      ant.autoCollectorTime = POWERUP_DURATION;
+      playTone(440, 'triangle', 0.22, 0.08, 880);
+      emitSparkles(ct.x, ct.y, 10, '#7dd3fc');
+      addPopup(ct.x, ct.y - 18, 'MAGNET 5 SEC!', '#7dd3fc');
     }
-
-    return wp.x > -140;
+    return !hit && ct.x > -80;
   });
-
-  if (waterPatches.length === 0 || waterPatches.at(-1).x < w - 260) {
-    const spawnX = Math.max(w + 180, (waterPatches.at(-1)?.x || w) + 340 + Math.random() * 140);
-    addWaterPatch(spawnX);
-    addSugarArc(spawnX - 110, 3, true);
+  if (magnetTimer >= MAGNET_INTERVAL && collectorTools.length === 0) {
+    const spawnX = w + 230;
+    if (isSpotClearForPowerup(spawnX)) {
+      addCollectorTool(spawnX);
+      magnetTimer = 0;
+    }
   }
 
-  // Scroll & collect umbrellas
-  umbrellas = umbrellas.filter((umb) => {
-    umb.x -= scrollSpeed * dt;
-    umb.y = groundY - 48;
-    const dx = umb.x - (ant.x + ant.w * 0.5);
-    const dy = umb.y - (ant.y + ant.h * 0.5);
-    if (!umb.collected && Math.hypot(dx, dy) < umb.r + 22) {
-      umb.collected = true;
-      umbrellaCharges += 1;
-      rainExposure = 0;
-      score += 30;
-      playTone(780, 0.09, "triangle", 0.06);
-      updateHud();
-      return false;
+  waterPatches = waterPatches.filter(wp => {
+    const inPatchX = (ant.x + ant.w - 10) > (wp.x - wp.width * 0.44) && (ant.x + 10) < (wp.x + wp.width * 0.44);
+    const onGround = (ant.y + ant.h) >= groundY - 2;
+    if (elapsed > 1.0 && inPatchX && onGround) {
+      if (hasSackShield()) {
+        ant.sackShieldTime = 0;
+        ant.vy = -12.5;
+        ant.grounded = false;
+        ant.jumpsLeft = 1;
+        playTone(360, 'sine', 0.18, 0.08, 680);
+        emitSparkles(wp.x, wp.y - 6, 10, '#fcd34d');
+        addPopup(ant.x + 20, ant.y - 24, 'SHIELD SAVED!', '#fcd34d');
+        return false;
+      }
+      finishRun(
+        'Splashed in Blue Water!',
+        `${playerName}, tap Space, ↑, or click to Jump (or Double-Jump) cleanly over blue water patches!`
+      );
     }
-    return !umb.collected && umb.x > -60;
+    return wp.x > -100;
   });
 
-  if (umbrellas.length === 0 && Math.random() < dt * 0.28) {
-    addUmbrella(w + 140, 48);
+  const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > 360);
+  const noMountainThere = mountains.every(m => (w + 240) < m.x - 40 || (w + 240) > m.x + m.width + 40);
+  const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 160);
+  if (waterPatches.length < 2 && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * 0.45 && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
+    addWaterPatch(w + 240 + Math.random() * 160);
   }
 
-  // Scroll & collect sugar items
-  sugarItems = sugarItems.filter((item) => {
-    item.x -= scrollSpeed * dt;
-    const dx = item.x - (ant.x + ant.w * 0.5);
-    const dy = item.y - (ant.y + ant.h * 0.5);
-    if (!item.collected && Math.hypot(dx, dy) < item.r + 20) {
-      item.collected = true;
-      score += 25;
-      playTone(880, 0.07, "sine", 0.05);
-      return false;
-    }
-    return !item.collected && item.x > -60;
-  });
+  if (raining) {
+    rain.forEach(r => {
+      r.x -= 2.2 * frameScale;
+      r.y += r.spd * frameScale;
+      if (r.y > h || r.x < 0) {
+        r.x = Math.random() * (w + 140);
+        r.y = -20;
+      }
+    });
+  }
 
-  // Scroll mountains
-  mountains = mountains.filter((m) => {
-    m.x -= scrollSpeed * 0.45 * dt;
-    m.baseY = groundY;
-    return m.x > -m.width;
-  });
-
-  if (mountains.length === 0 || mountains.at(-1).x < w - 120) {
-    addMountain(w + 140);
+  hudSyncTimer += dt;
+  if (hudSyncTimer >= 0.066) {
+    hudSyncTimer = 0;
+    updateStatsUI();
   }
 }
 
+function drawGroundStrip(startX, width) {
+  if (width <= 0) return;
+  const grassGrad = ctx.createLinearGradient(0, groundY, 0, groundY + 18);
+  grassGrad.addColorStop(0, '#38b85c');
+  grassGrad.addColorStop(1, '#1f7a3d');
+  ctx.fillStyle = grassGrad;
+  ctx.fillRect(startX, groundY, width, 18);
+
+  const soilGrad = ctx.createLinearGradient(0, groundY + 18, 0, h);
+  soilGrad.addColorStop(0, '#784421');
+  soilGrad.addColorStop(1, '#3d1e0b');
+  ctx.fillStyle = soilGrad;
+  ctx.fillRect(startX, groundY + 18, width, h - groundY);
+}
+
+function drawUmbrellaIcon(x, y, bobOffset = 0) {
+  ctx.save();
+  ctx.translate(x, y + bobOffset);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -14);
+  ctx.lineTo(0, 6);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ef4444';
+  ctx.strokeStyle = '#7f1d1d';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, -14, 15, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function draw() {
-  ctx.clearRect(0, 0, w, h);
+  const c = skyColors();
+  const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+  grad.addColorStop(0, c.top);
+  grad.addColorStop(1, c.bot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
 
-  // Sky
-  ctx.fillStyle = isRaining ? "#94a3b8" : "#dff3ff";
-  ctx.fillRect(0, 0, w, groundY);
+  const isNight = !raining && cycleProgress >= 0.68;
+  const sunX = w * 0.18 + cycleProgress * w * 0.64;
+  const sunY = Math.max(76, h * 0.21 - Math.sin(cycleProgress * Math.PI) * 45);
 
-  // Mountains
-  mountains.forEach((m) => {
-    ctx.fillStyle = isRaining ? "#64748b" : "#9bb8cf";
+  if (!isNight) {
+    const sunHalo = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 68);
+    sunHalo.addColorStop(0, '#fffbeb');
+    sunHalo.addColorStop(0.4, cycleProgress < 0.35 ? '#fcd34d' : '#fb923c');
+    sunHalo.addColorStop(1, 'rgba(252, 211, 77, 0)');
+    ctx.fillStyle = sunHalo;
     ctx.beginPath();
-    ctx.moveTo(m.x - m.width * 0.5, m.baseY);
-    ctx.lineTo(m.x, m.baseY - m.height);
-    ctx.lineTo(m.x + m.width * 0.5, m.baseY);
-    ctx.closePath();
+    ctx.arc(sunX, sunY, 68, 0, Math.PI * 2);
     ctx.fill();
-  });
-
-  // Ground
-  ctx.fillStyle = "#5a8f3d";
-  ctx.fillRect(0, groundY, w, h - groundY);
-
-  // Lake & boat
-  if (lake) {
-    ctx.fillStyle = "#2b8cbe";
-    ctx.fillRect(lake.x, groundY, lake.width, h - groundY);
-
-    if (!lake.boatDone || lake.boatCrossing) {
-      ctx.fillStyle = "#8c510a";
-      ctx.fillRect(lake.boatX, lake.boatY - 8, lake.boatWidth, 12);
-    }
+  } else {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(w * 0.82, Math.max(82, h * 0.18), 26, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Water patches
-  waterPatches.forEach((wp) => {
-    ctx.fillStyle = "#38bdf8";
+  ctx.fillStyle = raining ? '#0e291e' : isNight ? '#102d22' : '#246648';
+  for (let i = -1; i < 6; i++) {
+    const hx = i * 310 + 60;
     ctx.beginPath();
-    ctx.ellipse(wp.x, wp.y + 4, wp.width * 0.45, 8, 0, 0, Math.PI * 2);
+    ctx.arc(hx + 150, groundY + 14, 210, Math.PI, 0);
     ctx.fill();
-  });
+  }
 
-  // Collectible umbrellas
-  umbrellas.forEach((umb) => {
-    ctx.strokeStyle = "#475569";
-    ctx.lineWidth = 2.5;
+  ctx.fillStyle = raining ? '#133527' : isNight ? '#153b2c' : '#2f7d59';
+  for (let i = -1; i < 7; i++) {
+    const hx = i * 260;
     ctx.beginPath();
-    ctx.moveTo(umb.x, umb.y);
-    ctx.lineTo(umb.x, umb.y + 15);
-    ctx.stroke();
+    ctx.arc(hx + 130, groundY + 10, 175, Math.PI, 0);
+    ctx.fill();
+  }
 
-    ctx.fillStyle = "#ef4444";
+  if (!lake) {
+    drawGroundStrip(0, w);
+  } else {
+    drawGroundStrip(0, Math.max(0, lake.x));
+    const rx = lake.x + lake.width;
+    if (rx < w) drawGroundStrip(rx, w - rx);
+
+    const wGrad = ctx.createLinearGradient(0, groundY + 4, 0, h);
+    wGrad.addColorStop(0, '#0077ff');
+    wGrad.addColorStop(1, '#003f9e');
+    ctx.fillStyle = wGrad;
+    ctx.fillRect(lake.x, groundY + 4, lake.width, h - groundY);
+
+    ctx.save();
+    ctx.translate(lake.boatX, lake.boatY);
+    ctx.fillStyle = '#7c3f1d';
     ctx.beginPath();
-    ctx.arc(umb.x, umb.y, umb.r, Math.PI, 0);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(106, 0);
+    ctx.lineTo(88, 22);
+    ctx.lineTo(18, 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#c85a28';
+    ctx.fillRect(30, -4, 46, 5);
+    ctx.restore();
+  }
+
+  mountains.forEach(m => {
+    const steps = 40;
+    const mGrad = ctx.createLinearGradient(0, groundY - m.peakHeight, 0, groundY);
+    mGrad.addColorStop(0, raining ? '#184230' : '#1f6b49');
+    mGrad.addColorStop(0.45, '#593b25');
+    mGrad.addColorStop(1, '#331e10');
+
+    ctx.fillStyle = mGrad;
+    ctx.beginPath();
+    ctx.moveTo(m.x, groundY);
+    for (let i = 0; i <= steps; i++) {
+      const sx = m.x + (m.width * i) / steps;
+      ctx.lineTo(sx, getTerrainSurfaceY(sx));
+    }
+    ctx.lineTo(m.x + m.width, groundY);
     ctx.closePath();
     ctx.fill();
   });
 
-  // Sugar items
-  sugarItems.forEach((item) => {
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#94a3b8";
+  waterPatches.forEach(wp => {
+    ctx.fillStyle = '#0ea5e9';
+    ctx.beginPath();
+    ctx.ellipse(wp.x, wp.y + 4, wp.width * 0.46, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  groundUmbrellas.forEach(u => {
+    drawUmbrellaIcon(u.x, u.y, Math.sin(u.bob) * 4);
+  });
+
+  sugarSacks.forEach(ss => {
+    ctx.save();
+    ctx.translate(ss.x, ss.y);
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.arc(0, -8, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  collectorTools.forEach(ct => {
+    ctx.save();
+    ctx.translate(ct.x, ct.y + Math.sin(ct.bob) * 4);
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, Math.PI, 0);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  mushrooms.forEach(ms => {
+    const scaleY = 1 + ms.bounceAnim * 0.25;
+    ctx.save();
+    ctx.translate(ms.x, ms.y);
+    ctx.scale(1, scaleY);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-5, -14, 10, 14);
+    ctx.fillStyle = '#ec4899';
+    ctx.beginPath();
+    ctx.arc(0, -14, 14, Math.PI, 0);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  sugars.forEach(s => {
+    const bob = Math.sin(s.phase) * 3;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(item.x - item.r, item.y - item.r, item.r * 2, item.r * 2, 3);
+    ctx.roundRect(s.x - s.size * 0.5, s.y - s.size * 0.5 + bob, s.size, s.size, 3);
     ctx.fill();
     ctx.stroke();
   });
 
   // Ant
-  ctx.fillStyle = "#7c2d12";
+  ctx.save();
+  ctx.translate(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55);
+  ctx.rotate(ant.slopeAngle);
+  ctx.scale(1 / ant.squash, ant.squash);
+
+  ctx.fillStyle = '#9a3412';
   ctx.beginPath();
-  ctx.ellipse(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55, ant.w * 0.45, ant.h * 0.35, 0, 0, Math.PI * 2);
+  ctx.ellipse(-11, 0, 9, 6.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Active umbrella shield over ant when protected during rain
-  if (isRaining && umbrellaCharges > 0) {
-    ctx.strokeStyle = "#334155";
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6.5, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#9a3412';
+  ctx.beginPath();
+  ctx.ellipse(10, -1, 6.5, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Open umbrella over ant when protected during rain
+  if (raining && ant.umbrellaActive) {
+    ctx.strokeStyle = '#334155';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(ant.x + ant.w * 0.5, ant.y - 16);
-    ctx.lineTo(ant.x + ant.w * 0.5, ant.y + 2);
+    ctx.moveTo(4, -22);
+    ctx.lineTo(4, -6);
     ctx.stroke();
 
-    ctx.fillStyle = "#f97316";
+    ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.arc(ant.x + ant.w * 0.5, ant.y - 16, 18, Math.PI, 0);
+    ctx.arc(4, -22, 18, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
   }
+  ctx.restore();
 
-  // Rain streaks
-  if (isRaining) {
-    ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
+  sparkles.forEach(sp => {
+    ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+    ctx.fillStyle = sp.color;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  popups.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(p.text, p.x, p.y);
+  });
+  ctx.globalAlpha = 1;
+
+  if (raining) {
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
     ctx.lineWidth = 1.5;
-    for (let i = 0; i < 36; i++) {
-      const rx = ((i * 97 + elapsed * 320) % w);
-      const ry = ((i * 61 + elapsed * 640) % groundY);
+    rain.forEach(r => {
       ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 4, ry + 14);
+      ctx.moveTo(r.x, r.y);
+      ctx.lineTo(r.x - 2.5, r.y + r.len);
       ctx.stroke();
-    }
+    });
   }
-
-  // Score
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "bold 18px sans-serif";
-  ctx.fillText(`Score: ${score}`, 16, 30);
 }
 
 let lastTime = performance.now();
@@ -559,107 +1272,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// Login form handling (supports both submit and button click)
-if (loginForm) {
-  loginForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const cleaned = (playerNameInput?.value || "").trim();
-    if (!cleaned) {
-      if (formMessage) formMessage.textContent = "Please enter your name to start.";
-      playerNameInput?.focus();
-      return;
-    }
-    playerName = cleaned;
-    if (formMessage) formMessage.textContent = "";
-    unlockAudio();
-    resetRun();
-  });
-}
-
-if (playAgainBtn) {
-  playAgainBtn.addEventListener("click", () => {
-    unlockAudio();
-    resetRun();
-  });
-}
-
-if (changeNameBtn) {
-  changeNameBtn.addEventListener("click", () => {
-    activeGame = false;
-    ended = false;
-    paused = false;
-    if (endOverlay) endOverlay.classList.add("hidden");
-    if (hudEl) hudEl.classList.add("hidden");
-    if (loginOverlay) loginOverlay.classList.remove("hidden");
-    playerNameInput?.focus();
-  });
-}
-
-if (pauseBtn) {
-  pauseBtn.addEventListener("click", () => {
-    if (!activeGame || ended) return;
-    paused = !paused;
-    updateHud();
-  });
-}
-
-if (soundBtn) {
-  soundBtn.addEventListener("click", () => {
-    soundEnabled = !soundEnabled;
-    if (soundEnabled) unlockAudio();
-    updateHud();
-  });
-}
-
-// Keyboard controls
-window.addEventListener("keydown", (e) => {
-  if (!activeGame || ended) return;
-  if (e.code === "Space" || e.code === "ArrowUp") {
-    e.preventDefault();
-    triggerJump();
-  } else if (e.code === "ArrowDown") {
-    e.preventDefault();
-    triggerFastDrop();
-  } else if (e.code === "KeyP") {
-    paused = !paused;
-    updateHud();
-  }
-});
-
-// Mobile touch & pointer controls on canvas only (never blocking login form/buttons)
-canvas.addEventListener(
-  "pointerdown",
-  (e) => {
-    if (!activeGame || ended || paused) return;
-    e.preventDefault();
-    unlockAudio();
-    touchStartY = e.clientY;
-    triggerJump();
-  },
-  { passive: false }
-);
-
-canvas.addEventListener(
-  "pointermove",
-  (e) => {
-    if (touchStartY === null || !activeGame || ended || paused) return;
-    if (e.clientY - touchStartY > 36) {
-      triggerFastDrop();
-      touchStartY = null;
-    }
-  },
-  { passive: true }
-);
-
-canvas.addEventListener("pointerup", () => {
-  touchStartY = null;
-});
-
-window.addEventListener("resize", resize);
-if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", resize);
-}
-
 resize();
+initRain();
+updateStatsUI();
 requestAnimationFrame(loop);
-
