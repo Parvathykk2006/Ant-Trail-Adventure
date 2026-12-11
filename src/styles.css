@@ -113,23 +113,23 @@ body {
 .login-top-bar {
   position: relative;
   z-index: 5;
-  padding: 16px 22px;
+  padding: 14px 18px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .kid-pill {
   background: #ffffff;
   color: #14532d;
   border: 3px solid #16a34a;
-  padding: 8px 16px;
+  padding: 7px 14px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 800;
-  box-shadow: 0 6px 0 #15803d;
+  box-shadow: 0 5px 0 #15803d;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -139,7 +139,7 @@ body {
   background: #fef9c3;
   color: #7c2d12;
   border-color: #f59e0b;
-  box-shadow: 0 6px 0 #d97706;
+  box-shadow: 0 5px 0 #d97706;
 }
 
 .login-center {
@@ -148,28 +148,28 @@ body {
   margin: auto;
   width: 100%;
   max-width: 460px;
-  padding: 0 18px;
+  padding: 0 16px;
 }
 
 .kid-card {
   background: #fffdf7;
   border: 4px solid #16a34a;
-  border-radius: 32px;
-  padding: 28px 26px;
-  box-shadow: 0 12px 0 #15803d, 0 24px 48px rgba(15, 23, 42, 0.25);
+  border-radius: 30px;
+  padding: 24px 22px;
+  box-shadow: 0 10px 0 #15803d, 0 22px 44px rgba(15, 23, 42, 0.25);
 }
 
 .kid-card-top {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 18px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .kid-mascot {
-  width: 62px;
-  height: 62px;
-  border-radius: 22px;
+  width: 58px;
+  height: 58px;
+  border-radius: 20px;
   background: #fef08a;
   border: 3px solid #ea580c;
   box-shadow: 0 5px 0 #c2410c;
@@ -180,7 +180,7 @@ body {
 }
 
 .kid-card h1 {
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 900;
   color: #14532d;
   line-height: 1.08;
@@ -191,7 +191,7 @@ body {
 }
 
 .kid-card .sub {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #475569;
   margin-top: 4px;
@@ -201,14 +201,14 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .kid-perk {
   background: #f0fdf4;
   border: 2px solid #86efac;
-  border-radius: 18px;
-  padding: 9px 6px;
+  border-radius: 16px;
+  padding: 8px 6px;
   text-align: center;
 }
 
@@ -238,7 +238,7 @@ body {
 }
 
 .field {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .field label {
@@ -246,18 +246,18 @@ body {
   font-size: 13px;
   font-weight: 900;
   color: #14532d;
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 
 .field input {
   width: 100%;
-  padding: 13px 16px;
+  padding: 12px 15px;
   font-size: 16px;
   font-weight: 800;
   color: #1e293b;
   background: #ffffff;
   border: 3px solid #4ade80;
-  border-radius: 18px;
+  border-radius: 16px;
   outline: none;
   touch-action: manipulation;
   user-select: text;
@@ -271,22 +271,22 @@ body {
 
 .kid-play-btn {
   width: 100%;
-  padding: 14px 20px;
+  padding: 13px 18px;
   border: 3px solid #c2410c;
   border-radius: 999px;
   background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
   color: #ffffff;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 900;
   cursor: pointer;
   touch-action: manipulation;
-  box-shadow: 0 7px 0 #9a3412;
+  box-shadow: 0 6px 0 #9a3412;
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .kid-play-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 9px 0 #9a3412;
+  box-shadow: 0 8px 0 #9a3412;
 }
 
 .kid-play-btn:active {
@@ -295,7 +295,7 @@ body {
 }
 
 .kid-controls {
-  margin-top: 14px;
+  margin-top: 12px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -306,9 +306,9 @@ body {
   background: #fef3c7;
   border: 2px solid #fbbf24;
   color: #78350f;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
-  padding: 4px 10px;
+  padding: 4px 9px;
   border-radius: 999px;
 }
 
@@ -351,21 +351,21 @@ canvas {
 
 #hud {
   position: fixed;
-  top: 16px;
-  left: 20px;
-  right: 20px;
+  top: 12px;
+  left: 12px;
+  right: 12px;
   z-index: 15;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
   pointer-events: none;
 }
 
 .hud-row {
   display: flex;
-  gap: 9px;
+  gap: 6px;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -374,14 +374,14 @@ canvas {
   background: rgba(250, 246, 238, 0.95);
   color: #14221c;
   border: 2px solid rgba(17, 58, 42, 0.2);
-  padding: 8px 13px;
+  padding: 6px 11px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+  gap: 5px;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.14);
 }
 
 .badge strong {
@@ -392,12 +392,21 @@ canvas {
   background: #113a2a;
   color: #fef3c7;
   border-color: #fcd34d;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .badge.score-pill strong {
   color: #fcd34d;
-  font-size: 15.5px;
+  font-size: 14.5px;
+}
+
+.badge.fever.active {
+  background: linear-gradient(135deg, #fef08a 0%, #fdba74 100%);
+  border-color: #ea580c;
+}
+
+.badge.fever.active strong {
+  color: #9a3412;
 }
 
 .badge.warm strong {
@@ -435,14 +444,14 @@ canvas {
   pointer-events: auto;
   cursor: pointer;
   touch-action: manipulation;
-  background: rgba(250, 246, 238, 0.95);
-  border: 2px solid rgba(17, 58, 42, 0.2);
+  background: rgba(250, 246, 238, 0.96);
+  border: 2px solid rgba(17, 58, 42, 0.22);
   border-radius: 999px;
-  padding: 8px 13px;
-  font-size: 12.5px;
+  padding: 6px 11px;
+  font-size: 12px;
   font-weight: 800;
   color: #14221c;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.14);
 }
 
 #account-modal {
@@ -512,7 +521,7 @@ canvas {
 
 #pause-banner {
   position: fixed;
-  top: 72px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
@@ -529,19 +538,20 @@ canvas {
 
 #boat-prompt {
   position: fixed;
-  bottom: 30px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
   background: #113a2a;
   color: #fef3c7;
   border: 2px solid #fcd34d;
-  padding: 12px 26px;
+  padding: 10px 20px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 800;
   display: none;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
+  white-space: nowrap;
 }
 
 #end-screen {
@@ -620,4 +630,29 @@ canvas {
   font-size: 22px;
   color: #113a2a;
   font-weight: 900;
+}
+
+@media (max-width: 640px) {
+  .kid-card {
+    padding: 20px 16px;
+    border-radius: 24px;
+  }
+
+  .kid-card h1 {
+    font-size: 22px;
+  }
+
+  .badge,
+  .sound-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .badge.score-pill {
+    font-size: 12px;
+  }
+
+  .badge.score-pill strong {
+    font-size: 13px;
+  }
 }

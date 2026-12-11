@@ -17,12 +17,14 @@ const runnerNameInput = document.getElementById('runner-name');
 const hudName = document.getElementById('hud-name');
 const hudScore = document.getElementById('hud-score');
 const hudCombo = document.getElementById('hud-combo');
+const hudFever = document.getElementById('hud-fever');
 const hudSpeed = document.getElementById('hud-speed');
 const hudPhase = document.getElementById('hud-phase');
 const hudLeaves = document.getElementById('hud-leaves');
 const hudCollector = document.getElementById('hud-collector');
 const hudShield = document.getElementById('hud-shield');
 const hudSugar = document.getElementById('hud-sugar');
+const badgeFever = document.getElementById('badge-fever');
 const badgeLeaves = document.getElementById('badge-leaves');
 const badgeMagnet = document.getElementById('badge-magnet');
 const badgeShield = document.getElementById('badge-shield');
@@ -105,6 +107,9 @@ const MAGNET_INTERVAL = 60.0;
 const RAIN_INTERVAL = 55.0;
 const RAIN_SHOWER_DURATION = 8.0;
 const BUFF_DURATION = 5.0;
+const FEVER_SUGAR_GOAL = 12;
+const FEVER_DURATION = 4.0;
+const MILESTONE_STEP = 250;
 
 const ant = {
   x: 180,
@@ -119,6 +124,9 @@ const ant = {
   step: 0,
   score: 0,
   sugar: 0,
+  feverProgress: 0,
+  feverTime: 0,
+  nextMilestone: MILESTONE_STEP,
   combo: 1,
   bestCombo: 1,
   umbrellas: INITIAL_UMBRELLAS,
@@ -189,6 +197,10 @@ let hudSyncTimer = 0;
 
 if (runnerNameInput && safeStorage.get('ant_trail_runner_name')) {
   runnerNameInput.value = playerName;
+}
+
+function isNightPhase() {
+  return !raining && cycleProgress >= 0.68;
 }
 
 function refreshAccountModal() {
@@ -427,7 +439,7 @@ function resetRun() {
   distanceTravelled = 0;
   hudSyncTimer = 0;
 
-  ant.x = Math.min(210, Math.round(w * 0.18));
+  ant.x = Math.min(200, Math.max(56, Math.round(w * 0.18)));
   ant.y = groundY - ant.h;
   ant.vy = 0;
   ant.grounded = true;
@@ -436,6 +448,9 @@ function resetRun() {
   ant.slopeAngle = 0;
   ant.score = 0;
   ant.sugar = 0;
+  ant.feverProgress = 0;
+  ant.feverTime = 0;
+  ant.nextMilestone = MILESTONE_STEP;
   ant.combo = 1;
   ant.bestCombo = 1;
   ant.umbrellas = INITIAL_UMBRELLAS;
@@ -458,26 +473,28 @@ function resetRun() {
 
   const firstSafeX = Math.max(ant.x + 260, Math.round(w * 0.78));
   addWaterPatch(firstSafeX);
-  addSugarArc(ant.x + 120, 3, false);
-  addUmbrellaPickup(Math.max(ant.x + 200, w * 0.55));
+  addSugarArc(ant.x + 96, 3, false);
+  addUmbrellaPickup(Math.max(ant.x + 210, w * 0.56));
   addMountain(firstSafeX + 260);
 
   updateStatsUI();
 }
 
-function addSugarArc(startX, count = 4, highArc = false) {
-  for (let i = 0; i < count; i++) {
-    const sx = startX + i * 46;
+function addSugarArc(startX, count = 3, highArc = false) {
+  const stepX = w < 520 ? 34 : 42;
+  const clusterCount = Math.min(count, w < 420 ? 3 : count);
+  for (let i = 0; i < clusterCount; i++) {
+    const sx = startX + i * stepX;
     const nearWater = isNearWaterPatch(sx);
     const surf = getTerrainSurfaceY(sx);
     const arcLift = nearWater
-      ? 56
-      : (highArc ? Math.sin((i / Math.max(1, count - 1)) * Math.PI) * 72 + 44 : 22);
+      ? 48
+      : (highArc ? Math.sin((i / Math.max(1, clusterCount - 1)) * Math.PI) * 52 + 30 : 20);
     sugars.push({
       x: sx,
       y: surf - arcLift,
       size: 14,
-      phase: i * 0.6,
+      phase: i * 0.55,
       sparkTimer: 0.15
     });
   }
@@ -488,15 +505,15 @@ function addMountain(xPos = w + 180) {
   const peakHeight = 138;
   mountains.push({ x: xPos, width: mWidth, peakHeight });
 
-  const steps = [-105, -52, 0, 52, 105];
+  const steps = [-84, -42, 0, 42, 84];
   const centerX = xPos + mWidth * 0.5;
   steps.forEach((offset, idx) => {
     const sx = centerX + offset;
     sugars.push({
       x: sx,
-      y: getTerrainSurfaceY(sx) - 22,
+      y: getTerrainSurfaceY(sx) - 20,
       size: 14,
-      phase: idx * 0.65,
+      phase: idx * 0.6,
       sparkTimer: 0.15
     });
   });
@@ -595,6 +612,14 @@ function updateStatsUI() {
   hudSugar.textContent = ant.sugar;
   hudPhase.textContent = getWeatherPhase();
   hudLeaves.textContent = ant.umbrellas;
+
+  if (ant.feverTime > 0) {
+    hudFever.textContent = `${ant.feverTime.toFixed(1)}s`;
+    badgeFever.classList.add('active');
+  } else {
+    hudFever.textContent = `${ant.feverProgress}/${FEVER_SUGAR_GOAL}`;
+    badgeFever.classList.remove('active');
+  }
 
   if (ant.umbrellas > 0 || ant.umbrellaActive) {
     badgeLeaves.classList.add('active');
@@ -715,6 +740,19 @@ function update(dt) {
   rainCycleTimer += dt;
 
   cycleProgress = (cycleProgress + dt / LIGHT_CYCLE_DURATION) % 1;
+
+  if (ant.feverTime > 0) {
+    ant.feverTime = Math.max(0, ant.feverTime - dt);
+  }
+
+  if (ant.score >= ant.nextMilestone) {
+    const achieved = ant.nextMilestone;
+    ant.nextMilestone += MILESTONE_STEP;
+    ant.score += 35;
+    playTone(620, 'triangle', 0.16, 0.07, 920);
+    emitSparkles(ant.x + ant.w * 0.5, ant.y - 18, 10, '#fde047');
+    addPopup(ant.x + 12, ant.y - 34, `MILESTONE ${achieved}! +35`, '#fde047');
+  }
 
   if (!raining && rainCycleTimer >= RAIN_INTERVAL) {
     rainCycleTimer = 0;
@@ -885,9 +923,9 @@ function update(dt) {
         s.sparkTimer = 0.24 + Math.random() * 0.18;
         if (sparkles.length < 75) {
           sparkles.push({
-            x: s.x + (Math.random() - 0.5) * 18,
-            y: s.y + (Math.random() - 0.5) * 16,
-            vx: (Math.random() - 0.5) * 20,
+            x: s.x + (Math.random() - 0.5) * 16,
+            y: s.y + (Math.random() - 0.5) * 14,
+            vx: (Math.random() - 0.5) * 18,
             vy: -16 - Math.random() * 20,
             life: 0.35,
             maxLife: 0.35,
@@ -933,13 +971,17 @@ function update(dt) {
   const cy = ant.y + ant.h / 2;
 
   sugars = sugars.filter(s => {
-    if (ant.magnetTime > 0) {
+    const pullActive = ant.magnetTime > 0 || ant.feverTime > 0;
+    if (pullActive) {
       const dx = cx - s.x;
       const dy = cy - s.y;
       const d = Math.hypot(dx, dy) || 1;
-      const pullSpeed = 680 * dt;
-      s.x += (dx / d) * pullSpeed;
-      s.y += (dy / d) * pullSpeed;
+      const pullRadius = ant.magnetTime > 0 ? 9999 : 210;
+      if (d < pullRadius) {
+        const pullSpeed = (ant.magnetTime > 0 ? 680 : 420) * dt;
+        s.x += (dx / d) * pullSpeed;
+        s.y += (dy / d) * pullSpeed;
+      }
     }
 
     const hit = Math.hypot(cx - s.x, cy - s.y) < 38;
@@ -947,7 +989,20 @@ function update(dt) {
       ant.sugar += 1;
       ant.combo = Math.min(10, ant.combo + 1);
       if (ant.combo > ant.bestCombo) ant.bestCombo = ant.combo;
-      const pts = 10 * ant.combo;
+
+      if (ant.feverTime <= 0) {
+        ant.feverProgress += 1;
+        if (ant.feverProgress >= FEVER_SUGAR_GOAL) {
+          ant.feverProgress = 0;
+          ant.feverTime = FEVER_DURATION;
+          playTone(680, 'triangle', 0.2, 0.08, 1080);
+          emitSparkles(cx, cy, 14, '#fde047');
+          addPopup(ant.x + 8, ant.y - 32, 'SUGAR FEVER! (4s)', '#fde047');
+        }
+      }
+
+      const feverMult = ant.feverTime > 0 ? 2 : 1;
+      const pts = 10 * ant.combo * feverMult;
       ant.score += pts;
       playTone(540 + ant.combo * 32, 'sine', 0.1, 0.06, 780 + ant.combo * 35);
       emitSparkles(s.x, s.y, 7, '#fef08a');
@@ -957,8 +1012,9 @@ function update(dt) {
     }
     return !hit && s.x > -60;
   });
-  if (sugars.length < 5 && (!lake || Math.abs(w + 130 - lake.x) > 220)) {
-    addSugarArc(w + 120 + Math.random() * 140, 3 + Math.floor(Math.random() * 2), Math.random() > 0.55);
+
+  if (sugars.length < 4 && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
+    addSugarArc(w + 100 + Math.random() * 110, 3, Math.random() > 0.6);
   }
 
   mushrooms = mushrooms.filter(ms => {
@@ -1135,7 +1191,6 @@ function drawBrownSugarSack(x, y, pulsePhase = 0) {
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  // Brown sack body
   ctx.fillStyle = '#8b4513';
   ctx.strokeStyle = '#4a2511';
   ctx.lineWidth = 2.2;
@@ -1148,11 +1203,9 @@ function drawBrownSugarSack(x, y, pulsePhase = 0) {
   ctx.fill();
   ctx.stroke();
 
-  // Tied sack neck
   ctx.fillStyle = '#a0522d';
   ctx.fillRect(-7, -18, 14, 5);
 
-  // Sparkling sugar grains peeking out at top
   const sparklesLocal = [
     { dx: -4, dy: -20 },
     { dx: 3, dy: -21 },
@@ -1168,38 +1221,46 @@ function drawBrownSugarSack(x, y, pulsePhase = 0) {
   ctx.restore();
 }
 
-function drawAntWithLegsAndTorch() {
-  const isNight = !raining && cycleProgress >= 0.68;
-  const isEvening = !raining && cycleProgress >= 0.35 && cycleProgress < 0.68;
-  const lowLight = raining || isNight || isEvening;
+function drawAntWithLegsAndNightTorch() {
+  const nightNow = isNightPhase();
 
   ctx.save();
   ctx.translate(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55);
   ctx.rotate(ant.slopeAngle);
   ctx.scale(1 / ant.squash, ant.squash);
 
-  // Protective shield aura during 5s sugar sack shield
-  if (hasProtectiveShield()) {
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+  // Sugar Fever golden aura
+  if (ant.feverTime > 0) {
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.8)';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(2, 0, 26, 0, Math.PI * 2);
+    ctx.arc(0, 0, 23, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Head torch beam (brighter in rain, evening, and night)
-  const beamAlpha = isNight ? 0.42 : (raining || isEvening) ? 0.28 : 0.16;
-  const torchGrad = ctx.createLinearGradient(16, -3, 125, 16);
-  torchGrad.addColorStop(0, `rgba(254, 240, 138, ${beamAlpha})`);
-  torchGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
-  ctx.fillStyle = torchGrad;
-  ctx.beginPath();
-  ctx.moveTo(15, -4);
-  ctx.lineTo(125, -24);
-  ctx.lineTo(125, 24);
-  ctx.lineTo(15, 1);
-  ctx.closePath();
-  ctx.fill();
+  // Protective shield aura during 5s sugar sack shield
+  if (hasProtectiveShield()) {
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(2, 0, 27, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Head torch beam ONLY during Night
+  if (nightNow) {
+    const torchGrad = ctx.createLinearGradient(16, -3, 145, 18);
+    torchGrad.addColorStop(0, 'rgba(254, 240, 138, 0.45)');
+    torchGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    ctx.fillStyle = torchGrad;
+    ctx.beginPath();
+    ctx.moveTo(15, -4);
+    ctx.lineTo(145, -28);
+    ctx.lineTo(145, 28);
+    ctx.lineTo(15, 1);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // 6 animated legs (front, middle, back pairs)
   const stride = Math.sin(ant.step) * 5.5;
@@ -1215,7 +1276,6 @@ function drawAntWithLegsAndTorch() {
   ctx.lineCap = 'round';
   legOffsets.forEach(leg => {
     const footY = ant.grounded ? 11 : 8;
-    // Upper leg segment
     ctx.beginPath();
     ctx.moveTo(leg.x, 3);
     ctx.lineTo(leg.x + leg.swing * 0.6, 8);
@@ -1254,12 +1314,12 @@ function drawAntWithLegsAndTorch() {
   ctx.quadraticCurveTo(18, -11, 21, -9);
   ctx.stroke();
 
-  // Torch mounted on ant head
+  // Torch mounted on ant head (glows only at night)
   ctx.fillStyle = '#334155';
   ctx.fillRect(13, -5, 6, 4);
-  ctx.fillStyle = lowLight ? '#fef08a' : '#fde047';
+  ctx.fillStyle = nightNow ? '#fef08a' : '#64748b';
   ctx.beginPath();
-  ctx.arc(19.5, -3, 3.2, 0, Math.PI * 2);
+  ctx.arc(19.5, -3, nightNow ? 3.4 : 2.2, 0, Math.PI * 2);
   ctx.fill();
 
   // Open umbrella over ant when protected during rain
@@ -1289,7 +1349,7 @@ function draw() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  const isNight = !raining && cycleProgress >= 0.68;
+  const isNight = isNightPhase();
   const sunX = w * 0.18 + cycleProgress * w * 0.64;
   const sunY = Math.max(76, h * 0.21 - Math.sin(cycleProgress * Math.PI) * 45);
 
@@ -1414,7 +1474,7 @@ function draw() {
 
   // Sparkling sugar cubes
   sugars.forEach(s => {
-    const bob = Math.sin(s.phase) * 3;
+    const bob = Math.sin(s.phase) * 2.5;
     const sy = s.y + bob;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#94a3b8';
@@ -1424,7 +1484,6 @@ function draw() {
     ctx.fill();
     ctx.stroke();
 
-    // Sparkle glint on sugar
     const glintAlpha = 0.45 + 0.55 * Math.abs(Math.sin(s.phase * 1.6));
     ctx.strokeStyle = `rgba(250, 204, 21, ${glintAlpha})`;
     ctx.lineWidth = 1.6;
@@ -1436,7 +1495,7 @@ function draw() {
     ctx.stroke();
   });
 
-  drawAntWithLegsAndTorch();
+  drawAntWithLegsAndNightTorch();
 
   sparkles.forEach(sp => {
     ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
