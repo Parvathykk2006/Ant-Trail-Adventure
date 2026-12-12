@@ -22,12 +22,10 @@ const hudSpeed = document.getElementById('hud-speed');
 const hudPhase = document.getElementById('hud-phase');
 const hudLeaves = document.getElementById('hud-leaves');
 const hudCollector = document.getElementById('hud-collector');
-const hudShield = document.getElementById('hud-shield');
 const hudSugar = document.getElementById('hud-sugar');
 const badgeFever = document.getElementById('badge-fever');
 const badgeLeaves = document.getElementById('badge-leaves');
 const badgeMagnet = document.getElementById('badge-magnet');
-const badgeShield = document.getElementById('badge-shield');
 
 const mobilePad = document.getElementById('mobile-pad');
 const dropBtn = document.getElementById('drop-btn');
@@ -65,7 +63,7 @@ let touchStartY = null;
 let shakeTime = 0;
 let shakeMagnitude = 0;
 
-function triggerShake(mag = 5, dur = 0.18) {
+function triggerShake(mag = 5, dur = 0.16) {
   shakeMagnitude = Math.max(shakeMagnitude, mag);
   shakeTime = Math.max(shakeTime, dur);
 }
@@ -111,6 +109,7 @@ let w = window.innerWidth || 1024;
 let h = window.innerHeight || 700;
 let groundY = Math.round(h * 0.77);
 
+const START_SCORE = 1;
 const INITIAL_UMBRELLAS = 2;
 const UMBRELLA_INTERVAL = 30.0;
 const SACK_INTERVAL = 45.0;
@@ -132,7 +131,7 @@ const ant = {
   squash: 1,
   slopeAngle: 0,
   step: 0,
-  score: 0,
+  score: START_SCORE,
   sugar: 0,
   feverProgress: 0,
   feverTime: 0,
@@ -141,7 +140,6 @@ const ant = {
   umbrellas: INITIAL_UMBRELLAS,
   umbrellaActive: false,
   sackBoostTime: 0,
-  sackShieldTime: 0,
   magnetTime: 0,
   rainExposure: 0
 };
@@ -194,7 +192,7 @@ function isTypingInInput() {
 let activeGame = false;
 let ended = false;
 let playerName = safeStorage.get('ant_trail_runner_name') || 'Runner';
-let bestScore = Number(safeStorage.get('ant_run_best') || 0);
+let bestScore = Math.max(START_SCORE, Number(safeStorage.get('ant_run_best') || START_SCORE));
 let totalRuns = Number(safeStorage.get('ant_trail_total_runs') || 0);
 let totalSugar = Number(safeStorage.get('ant_trail_total_sugar') || 0);
 let elapsed = 0;
@@ -221,7 +219,7 @@ function isNightPhase() {
 
 function refreshAccountModal() {
   if (accNameEl) accNameEl.textContent = playerName;
-  if (accBestEl) accBestEl.textContent = String(bestScore);
+  if (accBestEl) accBestEl.textContent = String(Math.max(START_SCORE, bestScore));
   if (accRunsEl) accRunsEl.textContent = String(totalRuns);
   if (accSugarEl) accSugarEl.textContent = String(totalSugar);
   if (accountNameInput) accountNameInput.value = playerName;
@@ -372,6 +370,7 @@ let sugarSacks = [];
 let collectorTools = [];
 let waterPatches = [];
 let sparkles = [];
+let ambientMotes = [];
 let popups = [];
 let mountains = [];
 let rain = [];
@@ -387,6 +386,16 @@ function addPopup(x, y, text, color = '#fef08a') {
     life: 1.0,
     maxLife: 1.0
   });
+}
+
+function initAmbientMotes() {
+  ambientMotes = Array.from({ length: 24 }, () => ({
+    x: Math.random() * Math.max(900, w),
+    y: 40 + Math.random() * Math.max(320, groundY - 80),
+    r: 1.4 + Math.random() * 2.1,
+    drift: 10 + Math.random() * 14,
+    phase: Math.random() * Math.PI * 2
+  }));
 }
 
 function initRain() {
@@ -446,6 +455,25 @@ function addUmbrellaPickup(xPos = w + 200) {
   });
 }
 
+function addSugarTrailCluster(startX, count = 5, waveLift = 26) {
+  const isNarrow = w < 520;
+  const stepX = isNarrow ? 26 : 34;
+  for (let i = 0; i < count; i++) {
+    const sx = startX + i * stepX;
+    const nearWater = isNearWaterPatch(sx);
+    const surf = getTerrainSurfaceY(sx);
+    const arcFactor = count > 1 ? Math.sin((i / (count - 1)) * Math.PI) : 0;
+    const lift = nearWater ? 46 : (16 + arcFactor * waveLift);
+    sugars.push({
+      x: sx,
+      y: surf - lift,
+      size: isNarrow ? 15 : 14,
+      phase: i * 0.52,
+      sparkTimer: 0.12
+    });
+  }
+}
+
 function resetRun() {
   ended = false;
   paused = false;
@@ -476,7 +504,7 @@ function resetRun() {
   ant.jumpsLeft = 2;
   ant.squash = 1;
   ant.slopeAngle = 0;
-  ant.score = 0;
+  ant.score = START_SCORE;
   ant.sugar = 0;
   ant.feverProgress = 0;
   ant.feverTime = 0;
@@ -485,7 +513,6 @@ function resetRun() {
   ant.umbrellas = INITIAL_UMBRELLAS;
   ant.umbrellaActive = false;
   ant.sackBoostTime = 0;
-  ant.sackShieldTime = 0;
   ant.magnetTime = 0;
   ant.rainExposure = 0;
 
@@ -499,9 +526,10 @@ function resetRun() {
   mountains = [];
   lake = null;
 
-  const firstSafeX = Math.max(ant.x + 260, Math.round(w * 0.78));
+  const firstSafeX = Math.max(ant.x + 270, Math.round(w * 0.78));
   addWaterPatch(firstSafeX);
-  addSugarArc(ant.x + 92, 3, false);
+  addSugarTrailCluster(ant.x + 76, 5, 22);
+  addSugarTrailCluster(ant.x + 270, 4, 32);
   addUmbrellaPickup(Math.max(ant.x + 205, w * 0.56));
   addMountain(firstSafeX + 260);
 
@@ -509,33 +537,12 @@ function resetRun() {
   updateStatsUI();
 }
 
-function addSugarArc(startX, count = 3, highArc = false) {
-  const isNarrow = w < 520;
-  const stepX = isNarrow ? 30 : 40;
-  const clusterCount = Math.min(count, isNarrow ? 3 : count);
-  for (let i = 0; i < clusterCount; i++) {
-    const sx = startX + i * stepX;
-    const nearWater = isNearWaterPatch(sx);
-    const surf = getTerrainSurfaceY(sx);
-    const arcLift = nearWater
-      ? 42
-      : (highArc ? Math.sin((i / Math.max(1, clusterCount - 1)) * Math.PI) * 44 + 24 : 18);
-    sugars.push({
-      x: sx,
-      y: surf - arcLift,
-      size: isNarrow ? 15 : 14,
-      phase: i * 0.55,
-      sparkTimer: 0.14
-    });
-  }
-}
-
 function addMountain(xPos = w + 180) {
   const mWidth = 340;
   const peakHeight = 138;
   mountains.push({ x: xPos, width: mWidth, peakHeight });
 
-  const steps = [-76, -38, 0, 38, 76];
+  const steps = [-96, -64, -32, 0, 32, 64, 96];
   const centerX = xPos + mWidth * 0.5;
   steps.forEach((offset, idx) => {
     const sx = centerX + offset;
@@ -543,8 +550,8 @@ function addMountain(xPos = w + 180) {
       x: sx,
       y: getTerrainSurfaceY(sx) - 18,
       size: 14,
-      phase: idx * 0.6,
-      sparkTimer: 0.14
+      phase: idx * 0.5,
+      sparkTimer: 0.12
     });
   });
 }
@@ -594,7 +601,7 @@ function addLake() {
 
 function emitSparkles(x, y, count = 6, color = '#fef08a') {
   for (let i = 0; i < count; i++) {
-    if (sparkles.length > 85) sparkles.shift();
+    if (sparkles.length > 95) sparkles.shift();
     const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
     const spd = 30 + Math.random() * 60;
     sparkles.push({
@@ -622,13 +629,9 @@ function boardLakeBoat() {
   }
 }
 
-function hasProtectiveShield() {
-  return ant.sackShieldTime > 0;
-}
-
 function updateStatsUI() {
   hudName.textContent = playerName;
-  hudScore.textContent = Math.floor(ant.score);
+  hudScore.textContent = Math.max(START_SCORE, Math.floor(ant.score));
   hudCombo.textContent = `x${ant.combo}`;
   hudSugar.textContent = ant.sugar;
   hudPhase.textContent = getWeatherPhase();
@@ -658,20 +661,6 @@ function updateStatsUI() {
     hudCollector.textContent = 'Off';
     badgeMagnet.classList.remove('active');
   }
-
-  if (ant.sackShieldTime > 0) {
-    hudShield.textContent = `Shield (${ant.sackShieldTime.toFixed(1)}s)`;
-    badgeShield.classList.add('active');
-  } else if (raining && ant.umbrellaActive) {
-    hudShield.textContent = 'Umbrella Open';
-    badgeShield.classList.add('active');
-  } else if (ant.umbrellas > 0) {
-    hudShield.textContent = 'Umbrella Ready';
-    badgeShield.classList.add('active');
-  } else {
-    hudShield.textContent = 'Off';
-    badgeShield.classList.remove('active');
-  }
 }
 
 function finishRun(heading, msg) {
@@ -686,7 +675,7 @@ function finishRun(heading, msg) {
   updateStatsUI();
   playTone(240, 'sawtooth', 0.24, 0.07, 120);
 
-  const finalVal = Math.floor(ant.score);
+  const finalVal = Math.max(START_SCORE, Math.floor(ant.score));
   if (finalVal > bestScore) {
     bestScore = finalVal;
     safeStorage.set('ant_run_best', String(bestScore));
@@ -716,6 +705,7 @@ function startGameFromForm(e) {
   }
   resize();
   initRain();
+  initAmbientMotes();
   resetRun();
 }
 
@@ -768,6 +758,15 @@ function update(dt) {
 
   cycleProgress = (cycleProgress + dt / LIGHT_CYCLE_DURATION) % 1;
 
+  ambientMotes.forEach(m => {
+    m.phase += dt * 2.2;
+    m.x -= m.drift * dt;
+    if (m.x < -20) {
+      m.x = w + 20;
+      m.y = 40 + Math.random() * Math.max(260, groundY - 85);
+    }
+  });
+
   if (ant.feverTime > 0) {
     ant.feverTime = Math.max(0, ant.feverTime - dt);
     if (Math.random() < dt * 16) {
@@ -785,10 +784,6 @@ function update(dt) {
       ant.umbrellaActive = true;
       ant.rainExposure = 0;
       addPopup(ant.x + 20, ant.y - 28, 'UMBRELLA OPEN IN RAIN!', '#bae6fd');
-    } else if (hasProtectiveShield()) {
-      ant.umbrellaActive = false;
-      ant.rainExposure = 0;
-      addPopup(ant.x + 20, ant.y - 28, 'SHIELD ACTIVE IN RAIN!', '#fde047');
     } else {
       ant.umbrellaActive = false;
       if (groundUmbrellas.length === 0) {
@@ -800,7 +795,7 @@ function update(dt) {
 
   if (raining) {
     rainActiveTimer -= dt;
-    if (ant.umbrellaActive || hasProtectiveShield()) {
+    if (ant.umbrellaActive) {
       ant.rainExposure = 0;
     } else {
       ant.rainExposure += dt * 0.45;
@@ -826,9 +821,6 @@ function update(dt) {
 
   if (ant.sackBoostTime > 0) {
     ant.sackBoostTime = Math.max(0, ant.sackBoostTime - dt);
-  }
-  if (ant.sackShieldTime > 0) {
-    ant.sackShieldTime = Math.max(0, ant.sackShieldTime - dt);
   }
   if (ant.magnetTime > 0) {
     ant.magnetTime = Math.max(0, ant.magnetTime - dt);
@@ -940,8 +932,8 @@ function update(dt) {
       s.phase += dt * 4.5;
       s.sparkTimer -= dt;
       if (s.sparkTimer <= 0) {
-        s.sparkTimer = 0.24 + Math.random() * 0.18;
-        if (sparkles.length < 80) {
+        s.sparkTimer = 0.2 + Math.random() * 0.14;
+        if (sparkles.length < 90) {
           sparkles.push({
             x: s.x + (Math.random() - 0.5) * 16,
             y: s.y + (Math.random() - 0.5) * 14,
@@ -1031,8 +1023,8 @@ function update(dt) {
     return !hit && s.x > -60;
   });
 
-  if (sugars.length < 4 && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
-    addSugarArc(w + 100 + Math.random() * 110, 3, Math.random() > 0.6);
+  if (sugars.length < 8 && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
+    addSugarTrailCluster(w + 90 + Math.random() * 90, 4 + Math.floor(Math.random() * 3), 24 + Math.random() * 18);
   }
 
   if (umbrellaTimer >= UMBRELLA_INTERVAL && groundUmbrellas.length < 2) {
@@ -1060,18 +1052,17 @@ function update(dt) {
     return !hit && u.x > -80;
   });
 
+  // Brown sugar sack filled with sparkling sugar every 45s -> 5s speed boost + sugar & score
   sugarSacks = sugarSacks.filter(ss => {
     const hit = Math.hypot(cx - ss.x, cy - (ss.y - 12)) < 46;
     if (hit) {
       ant.sackBoostTime = BUFF_DURATION;
-      ant.sackShieldTime = BUFF_DURATION;
       ant.sugar += 5;
       ant.score += 100;
-      ant.rainExposure = 0;
       triggerShake(5, 0.16);
       playTone(520, 'triangle', 0.25, 0.08, 1040);
       emitSparkles(ss.x, ss.y - 14, 14, '#fde047');
-      addPopup(ss.x, ss.y - 28, 'SUGAR SACK! Speed + Shield (5s)', '#fde047');
+      addPopup(ss.x, ss.y - 28, 'SUGAR SACK! Speed x2 (5s)', '#fde047');
     }
     return !hit && ss.x > -100;
   });
@@ -1083,6 +1074,7 @@ function update(dt) {
     }
   }
 
+  // Magnet every 60s -> lasts 5s
   collectorTools = collectorTools.filter(ct => {
     const hit = Math.hypot(cx - ct.x, cy - ct.y) < 42;
     if (hit) {
@@ -1105,16 +1097,6 @@ function update(dt) {
     const inPatchX = (ant.x + ant.w - 10) > (wp.x - wp.width * 0.44) && (ant.x + 10) < (wp.x + wp.width * 0.44);
     const onGround = (ant.y + ant.h) >= groundY - 2;
     if (elapsed > 1.0 && inPatchX && onGround) {
-      if (hasProtectiveShield()) {
-        ant.vy = -12.5;
-        ant.grounded = false;
-        ant.jumpsLeft = 1;
-        triggerShake(5, 0.16);
-        playTone(360, 'sine', 0.18, 0.08, 680);
-        emitSparkles(wp.x, wp.y - 6, 10, '#fcd34d');
-        addPopup(ant.x + 20, ant.y - 24, 'SHIELD PROTECTED!', '#fcd34d');
-        return false;
-      }
       finishRun(
         'Splashed in Blue Water!',
         `${playerName}, tap Jump or click to jump cleanly over blue water patches!`
@@ -1232,14 +1214,6 @@ function drawAntWithLegsAndNightTorch() {
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(0, 0, 24, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  if (hasProtectiveShield()) {
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(2, 0, 27, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -1387,6 +1361,17 @@ function draw() {
     ctx.fill();
   }
 
+  // Soft floating motes / night stars for extra atmosphere
+  ambientMotes.forEach(m => {
+    const alpha = isNight
+      ? 0.4 + 0.5 * Math.abs(Math.sin(m.phase))
+      : 0.22 + 0.18 * Math.sin(m.phase);
+    ctx.fillStyle = isNight ? `rgba(254, 249, 195, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y + Math.sin(m.phase) * 5, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
   ctx.fillStyle = raining ? '#0e291e' : isNight ? '#102d22' : '#246648';
   for (let i = -1; i < 6; i++) {
     const hx = i * 310 + 60;
@@ -1482,9 +1467,16 @@ function draw() {
     ctx.restore();
   });
 
+  // Sparkling sugar cubes with subtle glow
   sugars.forEach(s => {
     const bob = Math.sin(s.phase) * 2.5;
     const sy = s.y + bob;
+
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
+    ctx.beginPath();
+    ctx.arc(s.x, sy, s.size * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.5;
@@ -1549,6 +1541,7 @@ function loop(now) {
 
 resize();
 initRain();
+initAmbientMotes();
 updateStatsUI();
 refreshAccountModal();
 requestAnimationFrame(loop);

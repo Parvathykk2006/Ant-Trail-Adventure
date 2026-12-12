@@ -427,15 +427,6 @@ canvas {
   color: #0369a1;
 }
 
-.badge.shield.active {
-  background: #fef9c3;
-  border-color: #eab308;
-}
-
-.badge.shield strong {
-  color: #92400e;
-}
-
 .sound-btn {
   pointer-events: auto;
   cursor: pointer;
@@ -450,7 +441,6 @@ canvas {
   box-shadow: 0 5px 14px rgba(0, 0, 0, 0.14);
 }
 
-/* Tactile bottom thumb pad for mobile & small viewports */
 #mobile-pad {
   position: fixed;
   left: 14px;
