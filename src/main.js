@@ -17,30 +17,15 @@ const runnerNameInput = document.getElementById('runner-name');
 const hudName = document.getElementById('hud-name');
 const hudScore = document.getElementById('hud-score');
 const hudCombo = document.getElementById('hud-combo');
-const hudFever = document.getElementById('hud-fever');
 const hudSpeed = document.getElementById('hud-speed');
 const hudPhase = document.getElementById('hud-phase');
 const hudLeaves = document.getElementById('hud-leaves');
 const hudCollector = document.getElementById('hud-collector');
+const hudShield = document.getElementById('hud-shield');
 const hudSugar = document.getElementById('hud-sugar');
-const badgeFever = document.getElementById('badge-fever');
 const badgeLeaves = document.getElementById('badge-leaves');
 const badgeMagnet = document.getElementById('badge-magnet');
-
-const mobilePad = document.getElementById('mobile-pad');
-const dropBtn = document.getElementById('drop-btn');
-const jumpBtn = document.getElementById('jump-btn');
-
-const accountToggle = document.getElementById('account-toggle');
-const accountModal = document.getElementById('account-modal');
-const accNameEl = document.getElementById('acc-name');
-const accBestEl = document.getElementById('acc-best');
-const accRunsEl = document.getElementById('acc-runs');
-const accSugarEl = document.getElementById('acc-sugar');
-const accountNameInput = document.getElementById('account-name-input');
-const saveAccountBtn = document.getElementById('save-account-btn');
-const closeAccountBtn = document.getElementById('close-account-btn');
-
+const badgeShield = document.getElementById('badge-shield');
 const pauseToggle = document.getElementById('pause-toggle');
 const pauseBanner = document.getElementById('pause-banner');
 const soundToggle = document.getElementById('sound-toggle');
@@ -57,16 +42,7 @@ const playAgainBtn = document.getElementById('play-again-btn');
 
 let soundEnabled = true;
 let paused = false;
-let accountPausedGame = false;
 let audioCtx = null;
-let touchStartY = null;
-let shakeTime = 0;
-let shakeMagnitude = 0;
-
-function triggerShake(mag = 5, dur = 0.16) {
-  shakeMagnitude = Math.max(shakeMagnitude, mag);
-  shakeTime = Math.max(shakeTime, dur);
-}
 
 function playTone(freq, type = 'sine', duration = 0.11, gainVal = 0.06, slideTo = null) {
   if (!soundEnabled || paused) return;
@@ -109,17 +85,13 @@ let w = window.innerWidth || 1024;
 let h = window.innerHeight || 700;
 let groundY = Math.round(h * 0.77);
 
-const START_SCORE = 1;
-const INITIAL_UMBRELLAS = 2;
+const INITIAL_BANANA_LEAVES = 10;
 const UMBRELLA_INTERVAL = 30.0;
-const SACK_INTERVAL = 45.0;
-const MAGNET_INTERVAL = 60.0;
+const SACK_INTERVAL = 40.0;
+const MAGNET_INTERVAL = 50.0;
 const RAIN_INTERVAL = 55.0;
 const RAIN_SHOWER_DURATION = 8.0;
-const BUFF_DURATION = 5.0;
-const FEVER_SUGAR_GOAL = 12;
-const FEVER_DURATION = 4.0;
-const TARGET_SUGAR_COUNT = 22;
+const POWERUP_DURATION = 5.0;
 
 const ant = {
   x: 180,
@@ -132,58 +104,31 @@ const ant = {
   squash: 1,
   slopeAngle: 0,
   step: 0,
-  score: START_SCORE,
+  score: 0,
   sugar: 0,
-  feverProgress: 0,
-  feverTime: 0,
   combo: 1,
   bestCombo: 1,
-  umbrellas: INITIAL_UMBRELLAS,
-  umbrellaActive: false,
-  sackBoostTime: 0,
-  magnetTime: 0,
-  rainExposure: 0
+  umbrellas: INITIAL_BANANA_LEAVES,
+  umbrellaShield: true,
+  sackShieldTime: 0,
+  sugarSackTime: 0,
+  autoCollectorTime: 0,
+  wetness: 0,
+  rainUsedLeafThisShower: false
 };
 
 let lake = null;
 
-function syncMobilePadVisibility() {
-  if (!mobilePad) return;
-  const showPad = activeGame && !ended && w <= 760;
-  mobilePad.classList.toggle('active', showPad);
-}
-
 function resize() {
   const oldGround = groundY || Math.round((window.innerHeight || 700) * 0.77);
-  const vp = window.visualViewport;
-  const vw = vp ? vp.width : window.innerWidth;
-  const vh = vp ? vp.height : window.innerHeight;
-
-  w = canvas.width = Math.max(320, Math.round(vw || 1024));
-  h = canvas.height = Math.max(320, Math.round(vh || 700));
+  w = canvas.width = Math.max(320, window.innerWidth || 1024);
+  h = canvas.height = Math.max(320, window.innerHeight || 700);
   groundY = Math.round(h * 0.77);
-
-  if (ant.grounded) {
-    ant.y = groundY - ant.h;
-    ant.vy = 0;
-  } else {
-    ant.y += groundY - oldGround;
-    if (ant.y > groundY - ant.h) {
-      ant.y = groundY - ant.h;
-      ant.vy = 0;
-      ant.grounded = true;
-      ant.jumpsLeft = 2;
-    }
-  }
-  waterPatches.forEach(wp => { wp.y = groundY + 2; });
+  ant.y += groundY - oldGround;
+  if (ant.y > groundY - ant.h) ant.y = groundY - ant.h;
   if (lake) lake.boatY = groundY + 6;
-  syncMobilePadVisibility();
 }
-
 window.addEventListener('resize', resize);
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', resize);
-}
 
 function isTypingInInput() {
   const active = document.activeElement;
@@ -192,10 +137,9 @@ function isTypingInInput() {
 
 let activeGame = false;
 let ended = false;
-let playerName = safeStorage.get('ant_trail_runner_name') || 'Runner';
-let bestScore = Math.max(START_SCORE, Number(safeStorage.get('ant_run_best') || START_SCORE));
-let totalRuns = Number(safeStorage.get('ant_trail_total_runs') || 0);
-let totalSugar = Number(safeStorage.get('ant_trail_total_sugar') || 0);
+let isFirstPlayEver = true;
+let playerName = 'Runner';
+let bestScore = Number(safeStorage.get('ant_run_best') || 0);
 let elapsed = 0;
 
 let umbrellaTimer = 0;
@@ -204,70 +148,13 @@ let magnetTimer = 0;
 let rainCycleTimer = 0;
 let rainActiveTimer = 0;
 
-const LIGHT_CYCLE_DURATION = 12.0;
+const LIGHT_CYCLE_DURATION = 48.0;
 let cycleProgress = 0;
 let raining = false;
 let distanceTravelled = 0;
+let level = 1;
+const levelSpeed = () => 4.4 + Math.min(3.2, (level - 1) * 0.42);
 let hudSyncTimer = 0;
-
-if (runnerNameInput && safeStorage.get('ant_trail_runner_name')) {
-  runnerNameInput.value = playerName;
-}
-
-function isNightPhase() {
-  return !raining && cycleProgress >= 0.68;
-}
-
-function refreshAccountModal() {
-  if (accNameEl) accNameEl.textContent = playerName;
-  if (accBestEl) accBestEl.textContent = String(Math.max(START_SCORE, bestScore));
-  if (accRunsEl) accRunsEl.textContent = String(totalRuns);
-  if (accSugarEl) accSugarEl.textContent = String(totalSugar);
-  if (accountNameInput) accountNameInput.value = playerName;
-}
-
-function openAccountModal() {
-  refreshAccountModal();
-  if (activeGame && !ended && !paused) {
-    paused = true;
-    accountPausedGame = true;
-    pauseToggle.textContent = 'Resume';
-  }
-  if (accountModal) {
-    accountModal.classList.add('open');
-    accountModal.setAttribute('aria-hidden', 'false');
-  }
-}
-
-function closeAccountModal() {
-  if (accountModal) {
-    accountModal.classList.remove('open');
-    accountModal.setAttribute('aria-hidden', 'true');
-  }
-  if (accountPausedGame && activeGame && !ended) {
-    paused = false;
-    accountPausedGame = false;
-    pauseToggle.textContent = 'Pause';
-    pauseBanner.style.display = 'none';
-  }
-}
-
-if (accountToggle) accountToggle.addEventListener('click', openAccountModal);
-if (closeAccountBtn) closeAccountBtn.addEventListener('click', closeAccountModal);
-
-if (saveAccountBtn) {
-  saveAccountBtn.addEventListener('click', () => {
-    const updated = (accountNameInput?.value || '').trim();
-    if (updated) {
-      playerName = updated;
-      safeStorage.set('ant_trail_runner_name', playerName);
-      if (runnerNameInput) runnerNameInput.value = playerName;
-      updateStatsUI();
-      refreshAccountModal();
-    }
-    closeAccountModal();
-  });
-}
 
 function getWeatherPhase() {
   if (raining) return 'Rain';
@@ -291,7 +178,7 @@ function triggerJump() {
     ant.jumpsLeft = 1;
     ant.squash = 0.78;
     playTone(340, 'triangle', 0.13, 0.07, 560);
-    emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 6, '#dcfce7');
+    emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 5, '#dcfce7');
     waterPatches.forEach(wp => {
       if (Math.abs(wp.x - ant.x) < 240) wp.jumped = true;
     });
@@ -300,31 +187,13 @@ function triggerJump() {
     ant.jumpsLeft = 0;
     ant.squash = 0.82;
     playTone(480, 'triangle', 0.14, 0.07, 760);
-    emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 8, '#fef08a');
+    emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 7, '#fef08a');
   }
 }
 
 function triggerFastDrop() {
   if (!activeGame || ended || paused || ant.grounded) return;
   ant.vy = Math.max(ant.vy, 15.5);
-  playTone(250, 'sawtooth', 0.07, 0.04, 160);
-  emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h * 0.5, 5, '#bae6fd');
-}
-
-if (jumpBtn) {
-  jumpBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    triggerJump();
-  }, { passive: false });
-}
-
-if (dropBtn) {
-  dropBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    triggerFastDrop();
-  }, { passive: false });
 }
 
 window.addEventListener('keydown', (e) => {
@@ -346,32 +215,25 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+let touchStartY = 0;
 canvas.addEventListener('pointerdown', (e) => {
-  if (!activeGame || ended || paused) return;
-  e.preventDefault();
   touchStartY = e.clientY;
-  triggerJump();
-}, { passive: false });
-
-canvas.addEventListener('pointermove', (e) => {
-  if (touchStartY === null || !activeGame || ended || paused) return;
-  if (e.clientY - touchStartY > 34) {
-    triggerFastDrop();
-    touchStartY = null;
-  }
-}, { passive: true });
-
-canvas.addEventListener('pointerup', () => {
-  touchStartY = null;
+  if (activeGame && !ended && !paused) triggerJump();
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (e.clientY - touchStartY > 50) triggerFastDrop();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && activeGame && !ended && !paused) togglePause();
 });
 
 let sugars = [];
 let groundUmbrellas = [];
 let sugarSacks = [];
 let collectorTools = [];
+let mushrooms = [];
 let waterPatches = [];
 let sparkles = [];
-let ambientMotes = [];
 let popups = [];
 let mountains = [];
 let rain = [];
@@ -387,16 +249,6 @@ function addPopup(x, y, text, color = '#fef08a') {
     life: 1.0,
     maxLife: 1.0
   });
-}
-
-function initAmbientMotes() {
-  ambientMotes = Array.from({ length: 24 }, () => ({
-    x: Math.random() * Math.max(900, w),
-    y: 40 + Math.random() * Math.max(320, groundY - 80),
-    r: 1.4 + Math.random() * 2.1,
-    drift: 10 + Math.random() * 14,
-    phase: Math.random() * Math.PI * 2
-  }));
 }
 
 function initRain() {
@@ -447,38 +299,9 @@ function isSpotClearForPowerup(xPos) {
   return !nearWater && !nearLake && !nearUmbrella && !nearSack && !nearMagnet;
 }
 
-function addUmbrellaPickup(xPos = w + 200) {
-  const surfY = getTerrainSurfaceY(xPos);
-  groundUmbrellas.push({
-    x: xPos,
-    y: surfY - 12,
-    bob: 0
-  });
-}
-
-function addSugarTrailCluster(startX, count = 7, waveLift = 26) {
-  const isNarrow = w < 520;
-  const stepX = isNarrow ? 24 : 30;
-  for (let i = 0; i < count; i++) {
-    const sx = startX + i * stepX;
-    const nearWater = isNearWaterPatch(sx);
-    const surf = getTerrainSurfaceY(sx);
-    const arcFactor = count > 1 ? Math.sin((i / (count - 1)) * Math.PI) : 0;
-    const lift = nearWater ? 46 : (16 + arcFactor * waveLift);
-    sugars.push({
-      x: sx,
-      y: surf - lift,
-      size: isNarrow ? 15 : 14,
-      phase: i * 0.52,
-      sparkTimer: 0.12
-    });
-  }
-}
-
 function resetRun() {
   ended = false;
   paused = false;
-  accountPausedGame = false;
   pauseToggle.textContent = 'Pause';
   pauseBanner.style.display = 'none';
   endScreen.style.display = 'none';
@@ -490,53 +313,66 @@ function resetRun() {
   magnetTimer = 0;
   rainCycleTimer = 0;
   rainActiveTimer = 0;
-  shakeTime = 0;
-  shakeMagnitude = 0;
 
   cycleProgress = 0;
   raining = false;
   distanceTravelled = 0;
+  level = 1;
   hudSyncTimer = 0;
 
-  ant.x = Math.min(200, Math.max(52, Math.round(w * 0.17)));
+  ant.x = Math.min(210, Math.round(w * 0.18));
   ant.y = groundY - ant.h;
   ant.vy = 0;
   ant.grounded = true;
   ant.jumpsLeft = 2;
   ant.squash = 1;
   ant.slopeAngle = 0;
-  ant.score = START_SCORE;
+  ant.score = 0;
   ant.sugar = 0;
-  ant.feverProgress = 0;
-  ant.feverTime = 0;
   ant.combo = 1;
   ant.bestCombo = 1;
-  ant.umbrellas = INITIAL_UMBRELLAS;
-  ant.umbrellaActive = false;
-  ant.sackBoostTime = 0;
-  ant.magnetTime = 0;
-  ant.rainExposure = 0;
+  ant.umbrellas = INITIAL_BANANA_LEAVES;
+  ant.umbrellaShield = true;
+  ant.sackShieldTime = 0;
+  ant.sugarSackTime = 0;
+  ant.autoCollectorTime = 0;
+  ant.wetness = 0;
+  ant.rainUsedLeafThisShower = false;
 
   sugars = [];
   groundUmbrellas = [];
   sugarSacks = [];
   collectorTools = [];
+  mushrooms = [];
   waterPatches = [];
   sparkles = [];
   popups = [];
   mountains = [];
   lake = null;
 
-  const firstSafeX = Math.max(ant.x + 270, Math.round(w * 0.78));
-  addWaterPatch(firstSafeX);
-  addSugarTrailCluster(ant.x + 68, 7, 22);
-  addSugarTrailCluster(ant.x + 285, 7, 30);
-  addSugarTrailCluster(ant.x + 510, 6, 26);
-  addUmbrellaPickup(Math.max(ant.x + 205, w * 0.56));
-  addMountain(firstSafeX + 260);
+  addWaterPatch(w * 0.52);
+  addSugarArc(w * 0.28, 3, false);
+  addMountain(w * 0.68);
 
-  syncMobilePadVisibility();
   updateStatsUI();
+}
+
+function addSugarArc(startX, count = 4, highArc = false) {
+  for (let i = 0; i < count; i++) {
+    const sx = startX + i * 46;
+    const nearWater = isNearWaterPatch(sx);
+    const surf = getTerrainSurfaceY(sx);
+    const arcLift = nearWater
+      ? 56
+      : (highArc ? Math.sin((i / Math.max(1, count - 1)) * Math.PI) * 72 + 44 : 22);
+    sugars.push({
+      x: sx,
+      y: surf - arcLift,
+      size: 14,
+      phase: i * 0.6,
+      sparkTimer: 0.2
+    });
+  }
 }
 
 function addMountain(xPos = w + 180) {
@@ -544,17 +380,26 @@ function addMountain(xPos = w + 180) {
   const peakHeight = 138;
   mountains.push({ x: xPos, width: mWidth, peakHeight });
 
-  const steps = [-110, -82, -55, -28, 0, 28, 55, 82, 110];
+  const steps = [-105, -52, 0, 52, 105];
   const centerX = xPos + mWidth * 0.5;
   steps.forEach((offset, idx) => {
     const sx = centerX + offset;
     sugars.push({
       x: sx,
-      y: getTerrainSurfaceY(sx) - 18,
+      y: getTerrainSurfaceY(sx) - 22,
       size: 14,
-      phase: idx * 0.5,
-      sparkTimer: 0.12
+      phase: idx * 0.65,
+      sparkTimer: 0.2
     });
+  });
+}
+
+function addMushroom(xPos = w + 200) {
+  const surfY = getTerrainSurfaceY(xPos);
+  mushrooms.push({
+    x: xPos,
+    y: surfY,
+    bounceAnim: 0
   });
 }
 
@@ -576,11 +421,12 @@ function addSugarSack(xPos = w + 200) {
   });
 }
 
-function addWaterPatch(xPos = w + 260) {
+function addWaterPatch(xPos = w + 260, kind = 'water') {
   waterPatches.push({
     x: xPos,
     y: groundY + 2,
-    width: 76,
+    kind,
+    width: kind === 'rock' ? 46 : 76,
     height: 12,
     wave: Math.random() * Math.PI * 2,
     jumped: false
@@ -603,7 +449,7 @@ function addLake() {
 
 function emitSparkles(x, y, count = 6, color = '#fef08a') {
   for (let i = 0; i < count; i++) {
-    if (sparkles.length > 95) sparkles.shift();
+    if (sparkles.length > 70) sparkles.shift();
     const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
     const spd = 30 + Math.random() * 60;
     sparkles.push({
@@ -631,37 +477,44 @@ function boardLakeBoat() {
   }
 }
 
+function hasSackShield() {
+  return ant.sackShieldTime > 0;
+}
+
 function updateStatsUI() {
   hudName.textContent = playerName;
-  hudScore.textContent = Math.max(START_SCORE, Math.floor(ant.score));
+  hudScore.textContent = Math.floor(ant.score);
   hudCombo.textContent = `x${ant.combo}`;
   hudSugar.textContent = ant.sugar;
   hudPhase.textContent = getWeatherPhase();
   hudLeaves.textContent = ant.umbrellas;
 
-  if (ant.feverTime > 0) {
-    hudFever.textContent = `${ant.feverTime.toFixed(1)}s`;
-    badgeFever.classList.add('active');
-  } else {
-    hudFever.textContent = `${ant.feverProgress}/${FEVER_SUGAR_GOAL}`;
-    badgeFever.classList.remove('active');
-  }
-
-  if (ant.umbrellas > 0 || ant.umbrellaActive) {
+  if (ant.umbrellas > 0) {
     badgeLeaves.classList.add('active');
   } else {
     badgeLeaves.classList.remove('active');
   }
 
-  const boosted = ant.sackBoostTime > 0;
-  hudSpeed.textContent = boosted ? `Speed x2 (${ant.sackBoostTime.toFixed(1)}s)` : '1.0x';
+  const boosted = ant.sugarSackTime > 0;
+  hudSpeed.textContent = boosted ? `Speed x2 (${Math.ceil(ant.sugarSackTime)}s)` : `Lv ${level}`;
 
-  if (ant.magnetTime > 0) {
-    hudCollector.textContent = `${ant.magnetTime.toFixed(1)}s`;
+  if (ant.autoCollectorTime > 0) {
+    hudCollector.textContent = `${ant.autoCollectorTime.toFixed(1)}s`;
     badgeMagnet.classList.add('active');
   } else {
     hudCollector.textContent = 'Off';
     badgeMagnet.classList.remove('active');
+  }
+
+  if (ant.sackShieldTime > 0) {
+    hudShield.textContent = `Shield +1 (${Math.ceil(ant.sackShieldTime)}s)`;
+    badgeShield.classList.add('active');
+  } else if (ant.umbrellaShield && ant.umbrellas > 0) {
+    hudShield.textContent = 'Leaf Ready';
+    badgeShield.classList.add('active');
+  } else {
+    hudShield.textContent = 'Off';
+    badgeShield.classList.remove('active');
   }
 }
 
@@ -669,23 +522,18 @@ function finishRun(heading, msg) {
   if (ended) return;
   ended = true;
   paused = false;
-  accountPausedGame = false;
   pauseToggle.textContent = 'Pause';
   pauseBanner.style.display = 'none';
+  isFirstPlayEver = false;
   boatPrompt.style.display = 'none';
-  syncMobilePadVisibility();
   updateStatsUI();
   playTone(240, 'sawtooth', 0.24, 0.07, 120);
 
-  const finalVal = Math.max(START_SCORE, Math.floor(ant.score));
+  const finalVal = Math.floor(ant.score);
   if (finalVal > bestScore) {
     bestScore = finalVal;
     safeStorage.set('ant_run_best', String(bestScore));
   }
-  totalRuns += 1;
-  totalSugar += ant.sugar;
-  safeStorage.set('ant_trail_total_runs', String(totalRuns));
-  safeStorage.set('ant_trail_total_sugar', String(totalSugar));
 
   endBestTag.textContent = `Best Score: ${bestScore}`;
   endHeading.textContent = heading;
@@ -696,22 +544,16 @@ function finishRun(heading, msg) {
   endScreen.style.display = 'flex';
 }
 
-function startGameFromForm(e) {
-  if (e) e.preventDefault();
-  const typed = (runnerNameInput?.value || '').trim();
-  playerName = typed || 'Runner';
-  safeStorage.set('ant_trail_runner_name', playerName);
+loginForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  playerName = runnerNameInput.value.trim() || 'Ant Friend';
+  if (document.activeElement) document.activeElement.blur();
   activeGame = true;
-  if (loginPage) {
-    loginPage.classList.add('slide-out');
-  }
+  loginPage.classList.add('slide-out');
   resize();
   initRain();
-  initAmbientMotes();
   resetRun();
-}
-
-loginForm.addEventListener('submit', startGameFromForm);
+});
 
 playAgainBtn.addEventListener('click', () => {
   resize();
@@ -753,79 +595,65 @@ function update(dt) {
   magnetTimer += dt;
   rainCycleTimer += dt;
 
-  if (shakeTime > 0) {
-    shakeTime = Math.max(0, shakeTime - dt);
-    if (shakeTime === 0) shakeMagnitude = 0;
-  }
-
   cycleProgress = (cycleProgress + dt / LIGHT_CYCLE_DURATION) % 1;
-
-  ambientMotes.forEach(m => {
-    m.phase += dt * 2.2;
-    m.x -= m.drift * dt;
-    if (m.x < -20) {
-      m.x = w + 20;
-      m.y = 40 + Math.random() * Math.max(260, groundY - 85);
-    }
-  });
-
-  if (ant.feverTime > 0) {
-    ant.feverTime = Math.max(0, ant.feverTime - dt);
-  }
 
   if (!raining && rainCycleTimer >= RAIN_INTERVAL) {
     rainCycleTimer = 0;
     raining = true;
     rainActiveTimer = RAIN_SHOWER_DURATION;
+    ant.rainUsedLeafThisShower = false;
 
     if (ant.umbrellas > 0) {
       ant.umbrellas -= 1;
-      ant.umbrellaActive = true;
-      ant.rainExposure = 0;
-      addPopup(ant.x + 20, ant.y - 28, 'UMBRELLA OPEN IN RAIN!', '#bae6fd');
+      ant.umbrellaShield = true;
+      ant.rainUsedLeafThisShower = true;
+      ant.wetness = 0;
+      addPopup(ant.x + 20, ant.y - 28, 'BANANA LEAF USED IN RAIN!', '#86efac');
     } else {
-      ant.umbrellaActive = false;
-      if (groundUmbrellas.length === 0) {
-        addUmbrellaPickup(w + 120);
-      }
-      addPopup(ant.x + 20, ant.y - 28, 'RAIN! COLLECT AN UMBRELLA!', '#fca5a5');
+      finishRun(
+        'Wet in Rain — No Banana Leaf!',
+        `${playerName}, rain started every 55s and you had 0 banana leaf umbrellas left!`
+      );
+      return;
     }
   }
 
   if (raining) {
     rainActiveTimer -= dt;
-    if (ant.umbrellaActive) {
-      ant.rainExposure = 0;
-    } else {
-      ant.rainExposure += dt * 0.45;
-      if (ant.rainExposure >= 1) {
+    if (ant.umbrellas <= 0 && !ant.rainUsedLeafThisShower && !hasSackShield()) {
+      ant.wetness += dt * 0.45;
+      if (ant.wetness >= 1) {
         finishRun(
-          'Caught in Rain Without an Umbrella!',
-          `${playerName}, collect umbrellas every 30s to stay protected from rain!`
+          'Wet in Rain — No Banana Leaf!',
+          `${playerName}, your ant got wet in the rain with no banana leaf umbrella!`
         );
         return;
       }
+    } else {
+      ant.wetness = 0;
     }
 
     if (rainActiveTimer <= 0) {
       raining = false;
       rainActiveTimer = 0;
-      ant.umbrellaActive = false;
     }
   } else {
-    ant.rainExposure = Math.max(0, ant.rainExposure - dt * 0.6);
+    ant.wetness = Math.max(0, ant.wetness - dt * 0.6);
   }
 
   ant.squash += (1 - ant.squash) * Math.min(1, dt * 14);
 
-  if (ant.sackBoostTime > 0) {
-    ant.sackBoostTime = Math.max(0, ant.sackBoostTime - dt);
+  if (ant.sugarSackTime > 0) {
+    ant.sugarSackTime = Math.max(0, ant.sugarSackTime - dt);
   }
-  if (ant.magnetTime > 0) {
-    ant.magnetTime = Math.max(0, ant.magnetTime - dt);
+  if (ant.sackShieldTime > 0) {
+    ant.sackShieldTime = Math.max(0, ant.sackShieldTime - dt);
+  }
+  if (ant.autoCollectorTime > 0) {
+    ant.autoCollectorTime = Math.max(0, ant.autoCollectorTime - dt);
   }
 
-  const mult = ant.sackBoostTime > 0 ? 1.85 : 1.0;
+  const mult = ant.sugarSackTime > 0 ? 2.0 : 1.0;
   const frameScale = dt * 60;
 
   if (lake && lake.riding) {
@@ -861,16 +689,23 @@ function update(dt) {
       ? Math.max(0.85, Math.min(1.15, 1 - Math.sin(-ant.slopeAngle) * 0.25))
       : 1.0;
 
-    const runSpeed = Math.max(3.2, 4.4 * mult * inclineFactor * frameScale);
+    const runSpeed = Math.max(3.2, levelSpeed() * mult * inclineFactor * frameScale);
 
     distanceTravelled += runSpeed;
+    const newLevel = 1 + Math.floor(distanceTravelled / 5200);
+    if (newLevel > level) {
+      level = newLevel;
+      addPopup(w * 0.5, h * 0.3, `LEVEL ${level}! Faster!`, '#fde047');
+      playTone(620, 'triangle', 0.25, 0.08, 980);
+    }
     ant.score += (runSpeed * 0.18) * ant.combo;
 
     sugars.forEach(s => { s.x -= runSpeed; });
-    groundUmbrellas.forEach(u => { u.x -= runSpeed; u.y = getTerrainSurfaceY(u.x) - 12; });
-    sugarSacks.forEach(ss => { ss.x -= runSpeed; ss.y = getTerrainSurfaceY(ss.x) - 12; });
-    collectorTools.forEach(ct => { ct.x -= runSpeed; ct.y = getTerrainSurfaceY(ct.x) - 24; });
-    waterPatches.forEach(wp => { wp.x -= runSpeed; wp.y = groundY + 2; });
+    groundUmbrellas.forEach(u => { u.x -= runSpeed; });
+    sugarSacks.forEach(ss => { ss.x -= runSpeed; });
+    collectorTools.forEach(ct => { ct.x -= runSpeed; });
+    mushrooms.forEach(ms => { ms.x -= runSpeed; });
+    waterPatches.forEach(wp => { wp.x -= runSpeed; });
     mountains.forEach(m => { m.x -= runSpeed; });
     sparkles.forEach(sp => { sp.x -= runSpeed * 0.4; });
     if (lake) {
@@ -909,9 +744,7 @@ function update(dt) {
     }
 
     if (ant.grounded) {
-      ant.step += dt * 16 * mult * inclineFactor;
-    } else {
-      ant.step += dt * 6;
+      ant.step += dt * 15 * mult * inclineFactor;
     }
 
     mountains = mountains.filter(m => m.x + m.width > -140);
@@ -928,28 +761,30 @@ function update(dt) {
     }
 
     sugars.forEach(s => {
-      s.phase += dt * 4.5;
+      s.phase += dt * 4.2;
       s.sparkTimer -= dt;
       if (s.sparkTimer <= 0) {
-        s.sparkTimer = 0.2 + Math.random() * 0.14;
-        if (sparkles.length < 90) {
+        s.sparkTimer = 0.35 + Math.random() * 0.25;
+        if (sparkles.length < 65) {
           sparkles.push({
-            x: s.x + (Math.random() - 0.5) * 16,
-            y: s.y + (Math.random() - 0.5) * 14,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -16 - Math.random() * 20,
+            x: s.x + (Math.random() - 0.5) * 20,
+            y: s.y + (Math.random() - 0.5) * 16,
+            vx: (Math.random() - 0.5) * 16,
+            vy: -14 - Math.random() * 18,
             life: 0.35,
             maxLife: 0.35,
-            r: 2.2,
-            color: '#fef9c3'
+            r: 2,
+            color: '#fef08a'
           });
         }
       }
     });
 
-    groundUmbrellas.forEach(u => { u.bob += dt * 4; });
     collectorTools.forEach(ct => { ct.bob += dt * 4.5; });
     sugarSacks.forEach(ss => { ss.pulse += dt * 4.5; });
+    mushrooms.forEach(ms => {
+      if (ms.bounceAnim > 0) ms.bounceAnim = Math.max(0, ms.bounceAnim - dt * 4);
+    });
     waterPatches.forEach(wp => {
       wp.wave += dt * 3.5;
       if (wp.x < ant.x - 40) wp.jumped = true;
@@ -979,76 +814,70 @@ function update(dt) {
   const cy = ant.y + ant.h / 2;
 
   sugars = sugars.filter(s => {
-    const pullActive = ant.magnetTime > 0 || ant.feverTime > 0;
-    if (pullActive) {
+    if (ant.autoCollectorTime > 0) {
       const dx = cx - s.x;
       const dy = cy - s.y;
       const d = Math.hypot(dx, dy) || 1;
-      const pullRadius = ant.magnetTime > 0 ? 9999 : 220;
-      if (d < pullRadius) {
-        const pullSpeed = (ant.magnetTime > 0 ? 680 : 440) * dt;
-        s.x += (dx / d) * pullSpeed;
-        s.y += (dy / d) * pullSpeed;
-      }
+      const pullSpeed = 620 * dt;
+      s.x += (dx / d) * pullSpeed;
+      s.y += (dy / d) * pullSpeed;
     }
 
-    const hit = Math.hypot(cx - s.x, cy - s.y) < 40;
+    const hit = Math.hypot(cx - s.x, cy - s.y) < 38;
     if (hit) {
       ant.sugar += 1;
       ant.combo = Math.min(10, ant.combo + 1);
       if (ant.combo > ant.bestCombo) ant.bestCombo = ant.combo;
-
-      if (ant.feverTime <= 0) {
-        ant.feverProgress += 1;
-        if (ant.feverProgress >= FEVER_SUGAR_GOAL) {
-          ant.feverProgress = 0;
-          ant.feverTime = FEVER_DURATION;
-          triggerShake(4, 0.14);
-          playTone(680, 'triangle', 0.2, 0.08, 1080);
-          emitSparkles(cx, cy, 14, '#fde047');
-          addPopup(ant.x + 8, ant.y - 32, 'SUGAR FEVER! (4s)', '#fde047');
-        }
-      }
-
-      const feverMult = ant.feverTime > 0 ? 2 : 1;
-      const pts = 10 * ant.combo * feverMult;
+      const pts = 10 * ant.combo;
       ant.score += pts;
       playTone(540 + ant.combo * 32, 'sine', 0.1, 0.06, 780 + ant.combo * 35);
-      emitSparkles(s.x, s.y, 7, '#fef08a');
+      emitSparkles(s.x, s.y, 6, '#fef08a');
       addPopup(s.x, s.y - 12, `+${pts}`, '#fef08a');
     } else if (s.x < -50) {
       ant.combo = 1;
     }
     return !hit && s.x > -60;
   });
-
-  if (sugars.length < TARGET_SUGAR_COUNT && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
-    const rightmostX = sugars.reduce((maxX, s) => Math.max(maxX, s.x), w + 60);
-    const spawnStartX = Math.max(w + 70, rightmostX + 55);
-    addSugarTrailCluster(spawnStartX, 6 + Math.floor(Math.random() * 4), 24 + Math.random() * 18);
+  if (sugars.length < 5 && (!lake || Math.abs(w + 130 - lake.x) > 220)) {
+    addSugarArc(w + 120 + Math.random() * 140, 3 + Math.floor(Math.random() * 2), Math.random() > 0.55);
   }
 
-  if (umbrellaTimer >= UMBRELLA_INTERVAL && groundUmbrellas.length < 2) {
-    umbrellaTimer = 0;
-    const spawnX = w + 180;
-    if (isSpotClearForPowerup(spawnX)) {
-      addUmbrellaPickup(spawnX);
+  mushrooms = mushrooms.filter(ms => {
+    const hit = Math.hypot(cx - ms.x, (ant.y + ant.h) - (ms.y - 10)) < 34 && ant.vy >= -2;
+    if (hit) {
+      ant.vy = -17.5;
+      ant.grounded = false;
+      ant.jumpsLeft = 1;
+      ant.squash = 1.25;
+      ms.bounceAnim = 1;
+      playTone(300, 'sine', 0.2, 0.08, 740);
+      emitSparkles(ms.x, ms.y - 14, 9, '#f9a8d4');
+      addPopup(ms.x, ms.y - 34, 'SUPER BOUNCE!', '#f9a8d4');
     }
+    return ms.x > -80;
+  });
+  if (mushrooms.length < 1 && Math.random() < dt * 0.22 && (!lake || Math.abs(w + 200 - lake.x) > 240)) {
+    addMushroom(w + 200 + Math.random() * 180);
+  }
+
+  if (umbrellaTimer >= UMBRELLA_INTERVAL) {
+    umbrellaTimer = 0;
+    ant.umbrellas += 1;
+    ant.umbrellaShield = true;
+    playTone(440, 'sine', 0.16, 0.07, 680);
+    emitSparkles(ant.x + ant.w * 0.5, ant.y - 12, 8, '#86efac');
+    addPopup(ant.x + 20, ant.y - 28, '+1 BANANA LEAF!', '#86efac');
   }
 
   groundUmbrellas = groundUmbrellas.filter(u => {
     const hit = Math.hypot(cx - u.x, cy - (u.y - 14)) < 40;
     if (hit) {
-      if (raining && !ant.umbrellaActive) {
-        ant.umbrellaActive = true;
-        ant.rainExposure = 0;
-        addPopup(u.x, u.y - 26, 'UMBRELLA OPEN! RAIN SHIELDED', '#bae6fd');
-      } else {
-        ant.umbrellas += 1;
-        addPopup(u.x, u.y - 26, '+1 UMBRELLA!', '#bae6fd');
-      }
+      ant.umbrellas += 1;
+      ant.umbrellaShield = true;
+      ant.wetness = 0;
       playTone(420, 'sine', 0.16, 0.07, 660);
-      emitSparkles(u.x, u.y - 18, 8, '#bae6fd');
+      emitSparkles(u.x, u.y - 18, 8, '#86efac');
+      addPopup(u.x, u.y - 26, '+1 BANANA LEAF!', '#86efac');
     }
     return !hit && u.x > -80;
   });
@@ -1056,13 +885,15 @@ function update(dt) {
   sugarSacks = sugarSacks.filter(ss => {
     const hit = Math.hypot(cx - ss.x, cy - (ss.y - 12)) < 46;
     if (hit) {
-      ant.sackBoostTime = BUFF_DURATION;
+      ant.sugarSackTime = POWERUP_DURATION;
+      ant.sackShieldTime = POWERUP_DURATION;
+      ant.umbrellaShield = true;
       ant.sugar += 5;
       ant.score += 100;
-      triggerShake(5, 0.16);
+      ant.wetness = 0;
       playTone(520, 'triangle', 0.25, 0.08, 1040);
-      emitSparkles(ss.x, ss.y - 14, 14, '#fde047');
-      addPopup(ss.x, ss.y - 28, 'SUGAR SACK! Speed x2 (5s)', '#fde047');
+      emitSparkles(ss.x, ss.y - 14, 12, '#fde047');
+      addPopup(ss.x, ss.y - 26, 'Shield +1 · Speed x2!', '#fde047');
     }
     return !hit && ss.x > -100;
   });
@@ -1077,10 +908,10 @@ function update(dt) {
   collectorTools = collectorTools.filter(ct => {
     const hit = Math.hypot(cx - ct.x, cy - ct.y) < 42;
     if (hit) {
-      ant.magnetTime = BUFF_DURATION;
+      ant.autoCollectorTime = POWERUP_DURATION;
       playTone(440, 'triangle', 0.22, 0.08, 880);
-      emitSparkles(ct.x, ct.y, 12, '#7dd3fc');
-      addPopup(ct.x, ct.y - 18, 'MAGNET ACTIVE (5s)!', '#7dd3fc');
+      emitSparkles(ct.x, ct.y, 10, '#7dd3fc');
+      addPopup(ct.x, ct.y - 18, 'MAGNET 5 SEC!', '#7dd3fc');
     }
     return !hit && ct.x > -80;
   });
@@ -1094,11 +925,21 @@ function update(dt) {
 
   waterPatches = waterPatches.filter(wp => {
     const inPatchX = (ant.x + ant.w - 10) > (wp.x - wp.width * 0.44) && (ant.x + 10) < (wp.x + wp.width * 0.44);
-    const onGround = (ant.y + ant.h) >= groundY - 2;
-    if (elapsed > 1.0 && inPatchX && onGround) {
+    const onGround = (ant.y + ant.h) >= groundY - (wp.kind === 'rock' ? 22 : 2);
+    if (inPatchX && onGround) {
+      if (hasSackShield()) {
+        ant.sackShieldTime = 0;
+        ant.vy = -12.5;
+        ant.grounded = false;
+        ant.jumpsLeft = 1;
+        playTone(360, 'sine', 0.18, 0.08, 680);
+        emitSparkles(wp.x, wp.y - 6, 10, '#fcd34d');
+        addPopup(ant.x + 20, ant.y - 24, 'SHIELD SAVED!', '#fcd34d');
+        return false;
+      }
       finishRun(
-        'Splashed in Blue Water!',
-        `${playerName}, tap Jump or click to jump cleanly over blue water patches!`
+        wp.kind === 'rock' ? 'Bumped into a Rock!' : 'Splashed in Blue Water!',
+        `${playerName}, tap Space, ↑, or click to Jump (or Double-Jump) cleanly over blue water patches!`
       );
     }
     return wp.x > -100;
@@ -1106,8 +947,9 @@ function update(dt) {
 
   const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > 360);
   const noMountainThere = mountains.every(m => (w + 240) < m.x - 40 || (w + 240) > m.x + m.width + 40);
-  if (waterPatches.length < 2 && clearWaterGap && noMountainThere && Math.random() < dt * 0.45 && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
-    addWaterPatch(w + 240 + Math.random() * 160);
+  const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 160);
+  if (waterPatches.length < 2 && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * (0.45 + level * 0.05) && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
+    addWaterPatch(w + 240 + Math.random() * 160, level > 1 && Math.random() < 0.4 ? 'rock' : 'water');
   }
 
   if (raining) {
@@ -1128,203 +970,45 @@ function update(dt) {
   }
 }
 
-function drawGroundStrip(startX, width) {
-  if (width <= 0) return;
-  const grassGrad = ctx.createLinearGradient(0, groundY, 0, groundY + 18);
-  grassGrad.addColorStop(0, '#38b85c');
-  grassGrad.addColorStop(1, '#1f7a3d');
-  ctx.fillStyle = grassGrad;
-  ctx.fillRect(startX, groundY, width, 18);
+function drawBananaLeafShape(ctxRef, length = 54, width = 18) {
+  const leafGrad = ctxRef.createLinearGradient(-length * 0.5, -width, length * 0.5, width * 0.4);
+  leafGrad.addColorStop(0, '#15803d');
+  leafGrad.addColorStop(0.55, '#4ade80');
+  leafGrad.addColorStop(1, '#bbf7d0');
 
-  const soilGrad = ctx.createLinearGradient(0, groundY + 18, 0, h);
-  soilGrad.addColorStop(0, '#784421');
-  soilGrad.addColorStop(1, '#3d1e0b');
-  ctx.fillStyle = soilGrad;
-  ctx.fillRect(startX, groundY + 18, width, h - groundY);
-}
+  ctxRef.fillStyle = leafGrad;
+  ctxRef.strokeStyle = '#14532d';
+  ctxRef.lineWidth = 2;
 
-function drawUmbrellaIcon(x, y, bobOffset = 0) {
-  ctx.save();
-  ctx.translate(x, y + bobOffset);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(0, -14);
-  ctx.lineTo(0, 6);
-  ctx.stroke();
+  ctxRef.beginPath();
+  ctxRef.moveTo(-length * 0.48, 2);
+  ctxRef.bezierCurveTo(-length * 0.25, -width * 1.15, length * 0.25, -width * 1.05, length * 0.52, -3);
+  ctxRef.bezierCurveTo(length * 0.28, width * 0.82, -length * 0.22, width * 0.72, -length * 0.48, 2);
+  ctxRef.closePath();
+  ctxRef.fill();
+  ctxRef.stroke();
 
-  ctx.fillStyle = '#ef4444';
-  ctx.strokeStyle = '#7f1d1d';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, -14, 15, Math.PI, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
+  ctxRef.strokeStyle = '#dcfce7';
+  ctxRef.lineWidth = 2;
+  ctxRef.beginPath();
+  ctxRef.moveTo(-length * 0.48, 2);
+  ctxRef.quadraticCurveTo(0, -width * 0.15, length * 0.48, -3);
+  ctxRef.stroke();
 
-function drawBrownSugarSack(x, y, pulsePhase = 0) {
-  const scale = 1 + Math.sin(pulsePhase) * 0.05;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  ctx.fillStyle = '#8b4513';
-  ctx.strokeStyle = '#4a2511';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-11, -14);
-  ctx.quadraticCurveTo(-16, 2, -12, 10);
-  ctx.quadraticCurveTo(0, 13, 12, 10);
-  ctx.quadraticCurveTo(16, 2, 11, -14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#a0522d';
-  ctx.fillRect(-7, -18, 14, 5);
-
-  const sparklesLocal = [
-    { dx: -4, dy: -20 },
-    { dx: 3, dy: -21 },
-    { dx: 0, dy: -17 }
-  ];
-  sparklesLocal.forEach(pt => {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(pt.dx, pt.dy, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  ctx.restore();
-}
-
-function drawAntWithLegsAndNightTorch() {
-  const nightNow = isNightPhase();
-
-  ctx.save();
-  ctx.translate(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55);
-  ctx.rotate(ant.slopeAngle);
-  ctx.scale(1 / ant.squash, ant.squash);
-
-  if (nightNow) {
-    const torchGrad = ctx.createLinearGradient(16, -3, 150, 18);
-    torchGrad.addColorStop(0, 'rgba(254, 240, 138, 0.46)');
-    torchGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
-    ctx.fillStyle = torchGrad;
-    ctx.beginPath();
-    ctx.moveTo(15, -4);
-    ctx.lineTo(150, -28);
-    ctx.lineTo(150, 28);
-    ctx.lineTo(15, 1);
-    ctx.closePath();
-    ctx.fill();
+  ctxRef.strokeStyle = 'rgba(20, 83, 45, 0.42)';
+  ctxRef.lineWidth = 1.2;
+  for (let i = -2; i <= 2; i++) {
+    const vx = i * (length * 0.14);
+    ctxRef.beginPath();
+    ctxRef.moveTo(vx, -1);
+    ctxRef.lineTo(vx + 6, -width * 0.52);
+    ctxRef.moveTo(vx, 1);
+    ctxRef.lineTo(vx + 5, width * 0.42);
+    ctxRef.stroke();
   }
-
-  const stride = Math.sin(ant.step) * 5.5;
-  const counterStride = Math.sin(ant.step + Math.PI) * 5.5;
-  const legOffsets = [
-    { x: 5, swing: stride },
-    { x: 0, swing: counterStride },
-    { x: -5, swing: stride }
-  ];
-
-  ctx.strokeStyle = '#431407';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  legOffsets.forEach(leg => {
-    const footY = ant.grounded ? 11 : 8;
-    ctx.beginPath();
-    ctx.moveTo(leg.x, 3);
-    ctx.lineTo(leg.x + leg.swing * 0.6, 8);
-    ctx.lineTo(leg.x + leg.swing, footY);
-    ctx.stroke();
-  });
-
-  ctx.fillStyle = '#9a3412';
-  ctx.beginPath();
-  ctx.ellipse(-11, 0, 9, 6.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#d97706';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 6.5, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#9a3412';
-  ctx.beginPath();
-  ctx.ellipse(10, -1, 6.5, 5.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(12, -2.5, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#431407';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(14, -5);
-  ctx.quadraticCurveTo(18, -11, 21, -9);
-  ctx.stroke();
-
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(13, -5, 6, 4);
-  ctx.fillStyle = nightNow ? '#fef08a' : '#64748b';
-  ctx.beginPath();
-  ctx.arc(19.5, -3, nightNow ? 3.4 : 2.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (raining && ant.umbrellaActive) {
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(4, -22);
-    ctx.lineTo(4, -6);
-    ctx.stroke();
-
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(4, -22, 18, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  ctx.restore();
 }
 
-function drawFeverBar() {
-  if (!activeGame) return;
-  const barW = Math.min(180, Math.max(110, w * 0.24));
-  const barH = 7;
-  const bx = 14;
-  const by = w <= 760 ? 52 : 58;
-  const ratio = ant.feverTime > 0
-    ? ant.feverTime / FEVER_DURATION
-    : Math.min(1, ant.feverProgress / FEVER_SUGAR_GOAL);
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-  ctx.beginPath();
-  ctx.roundRect(bx, by, barW, barH, 999);
-  ctx.fill();
-
-  ctx.fillStyle = ant.feverTime > 0 ? '#f97316' : '#facc15';
-  ctx.beginPath();
-  ctx.roundRect(bx, by, Math.max(0, barW * ratio), barH, 999);
-  ctx.fill();
-  ctx.restore();
-}
-
-function draw() {
-  ctx.save();
-  if (shakeTime > 0) {
-    const sx = (Math.random() - 0.5) * shakeMagnitude * 2;
-    const sy = (Math.random() - 0.5) * shakeMagnitude * 2;
-    ctx.translate(sx, sy);
-  }
-
+function drawStaticScene() {
   const c = skyColors();
   const grad = ctx.createLinearGradient(0, 0, 0, groundY);
   grad.addColorStop(0, c.top);
@@ -1332,7 +1016,7 @@ function draw() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  const isNight = isNightPhase();
+  const isNight = !raining && cycleProgress >= 0.68;
   const sunX = w * 0.18 + cycleProgress * w * 0.64;
   const sunY = Math.max(76, h * 0.21 - Math.sin(cycleProgress * Math.PI) * 45);
 
@@ -1351,16 +1035,6 @@ function draw() {
     ctx.arc(w * 0.82, Math.max(82, h * 0.18), 26, 0, Math.PI * 2);
     ctx.fill();
   }
-
-  ambientMotes.forEach(m => {
-    const alpha = isNight
-      ? 0.4 + 0.5 * Math.abs(Math.sin(m.phase))
-      : 0.22 + 0.18 * Math.sin(m.phase);
-    ctx.fillStyle = isNight ? `rgba(254, 249, 195, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
-    ctx.beginPath();
-    ctx.arc(m.x, m.y + Math.sin(m.phase) * 5, m.r, 0, Math.PI * 2);
-    ctx.fill();
-  });
 
   ctx.fillStyle = raining ? '#0e291e' : isNight ? '#102d22' : '#246648';
   for (let i = -1; i < 6; i++) {
@@ -1423,114 +1097,522 @@ function draw() {
     ctx.lineTo(m.x + m.width, groundY);
     ctx.closePath();
     ctx.fill();
-  });
 
-  waterPatches.forEach(wp => {
-    ctx.fillStyle = '#0ea5e9';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    for (let band = 1; band <= 3; band++) {
+      const scale = band * 0.24;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const sx = m.x + (m.width * i) / steps;
+        const elev = getMountainElevation(m, sx) * scale;
+        const sy = groundY - elev;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = raining ? '#19543b' : '#22c55e';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.ellipse(wp.x, wp.y + 4, wp.width * 0.46, 8, 0, 0, Math.PI * 2);
+    for (let i = 0; i <= steps; i++) {
+      const sx = m.x + (m.width * i) / steps;
+      const sy = getTerrainSurfaceY(sx);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  });
+}
+
+function drawGroundStrip(x0, segW) {
+  const soil = ctx.createLinearGradient(0, groundY, 0, h);
+  soil.addColorStop(0, '#54331d');
+  soil.addColorStop(1, '#261409');
+  ctx.fillStyle = soil;
+  ctx.fillRect(x0, groundY, segW, h - groundY);
+
+  ctx.fillStyle = raining ? '#113a29' : '#145336';
+  ctx.fillRect(x0, groundY, segW, 18);
+  ctx.fillStyle = '#248257';
+  ctx.fillRect(x0, groundY, segW, 4);
+}
+
+function drawStarGlint(x, y, radius, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(0, -radius * 1.8);
+  ctx.quadraticCurveTo(0, 0, radius * 1.8, 0);
+  ctx.quadraticCurveTo(0, 0, 0, radius * 1.8);
+  ctx.quadraticCurveTo(0, 0, -radius * 1.8, 0);
+  ctx.quadraticCurveTo(0, 0, 0, -radius * 1.8);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFirstPlayJumpArrow(wp) {
+  if (!isFirstPlayEver || wp.jumped || wp.x < ant.x - 30 || wp.x > ant.x + 380) return;
+
+  const bob = Math.sin(elapsed * 5.5) * 6;
+  const ax = wp.x;
+  const ay = wp.y - 46 + bob;
+
+  ctx.save();
+  ctx.strokeStyle = '#fcd34d';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(ax, ay + 24);
+  ctx.lineTo(ax, ay - 6);
+  ctx.moveTo(ax - 10, ay + 4);
+  ctx.lineTo(ax, ay - 8);
+  ctx.lineTo(ax + 10, ay + 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function getAntPalette() {
+  const isNight = !raining && cycleProgress >= 0.68;
+  if (isNight) {
+    return {
+      bodyDark: '#9a3412',
+      bodyMid: '#ea580c',
+      rim: '#fde047',
+      leg: '#fef08a',
+      eye: '#ffffff',
+      halo: 'rgba(253, 224, 71, 0.34)'
+    };
+  }
+  if (raining) {
+    return {
+      bodyDark: '#7c2d12',
+      bodyMid: '#f97316',
+      rim: '#fef08a',
+      leg: '#fff7ed',
+      eye: '#ffffff',
+      halo: 'rgba(254, 240, 138, 0.24)'
+    };
+  }
+  return {
+    bodyDark: '#7c2d12',
+    bodyMid: '#d97706',
+    rim: '#fef9c3',
+    leg: '#291509',
+    eye: '#ffffff',
+    halo: 'rgba(254, 249, 195, 0.22)'
+  };
+}
+
+function drawEntities() {
+  waterPatches.forEach(wp => {
+    if (wp.kind === 'rock') {
+      ctx.save();
+      ctx.translate(wp.x, wp.y);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.beginPath(); ctx.ellipse(0, 2, 30, 6, 0, 0, Math.PI * 2); ctx.fill();
+      const rg = ctx.createLinearGradient(0, -26, 0, 4);
+      rg.addColorStop(0, '#cbd5e1'); rg.addColorStop(1, '#64748b');
+      ctx.fillStyle = rg; ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-24, 2);
+      ctx.quadraticCurveTo(-24, -24, -4, -26); ctx.quadraticCurveTo(22, -24, 24, 2);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      drawFirstPlayJumpArrow(wp);
+      return;
+    }
+    ctx.save();
+    ctx.translate(wp.x, wp.y);
+
+    ctx.fillStyle = 'rgba(0, 119, 255, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, wp.width * 0.58, wp.height * 0.9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(224, 242, 254, 0.8)';
-    ctx.lineWidth = 1.5;
+    const puddleGrad = ctx.createLinearGradient(0, -6, 0, 12);
+    puddleGrad.addColorStop(0, '#1e90ff');
+    puddleGrad.addColorStop(0.55, '#0066ff');
+    puddleGrad.addColorStop(1, '#003d99');
+    ctx.fillStyle = puddleGrad;
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(wp.x + Math.sin(wp.wave) * 6, wp.y + 4, 5 + (wp.wave % 6), 0, Math.PI * 2);
+    ctx.ellipse(0, 1, wp.width * 0.5, wp.height * 0.68, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+
+    ctx.restore();
+    drawFirstPlayJumpArrow(wp);
   });
 
-  groundUmbrellas.forEach(u => {
-    drawUmbrellaIcon(u.x, u.y, Math.sin(u.bob) * 4);
-  });
-
-  sugarSacks.forEach(ss => {
-    drawBrownSugarSack(ss.x, ss.y, ss.pulse);
-  });
-
-  collectorTools.forEach(ct => {
+  mushrooms.forEach(ms => {
+    const scaleY = 1 + ms.bounceAnim * 0.35;
     ctx.save();
-    ctx.translate(ct.x, ct.y + Math.sin(ct.bob) * 4);
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 4;
+    ctx.translate(ms.x, ms.y);
+    ctx.scale(1, scaleY);
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(-6, -14, 12, 14);
+
+    ctx.fillStyle = '#e11d48';
     ctx.beginPath();
-    ctx.arc(0, 0, 10, Math.PI, 0);
-    ctx.stroke();
+    ctx.ellipse(0, -15, 20, 11, 0, Math.PI, 0);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-8, -19, 3, 0, Math.PI * 2);
+    ctx.arc(0, -21, 3.5, 0, Math.PI * 2);
+    ctx.arc(8, -19, 3, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
   });
 
   sugars.forEach(s => {
-    const bob = Math.sin(s.phase) * 2.5;
-    const sy = s.y + bob;
+    const sy = s.y + Math.sin(s.phase) * 3.5;
+    const half = s.size;
 
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
+    if (ant.autoCollectorTime > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(s.x, sy);
+      ctx.lineTo(ant.x + ant.w / 2, ant.y + ant.h / 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(s.x, sy);
+
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
     ctx.beginPath();
-    ctx.arc(s.x, sy, s.size * 0.85, 0, Math.PI * 2);
+    ctx.arc(0, 0, half + 9, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.5;
+    const crystalGrad = ctx.createLinearGradient(-half, -half, half, half);
+    crystalGrad.addColorStop(0, '#ffffff');
+    crystalGrad.addColorStop(0.55, '#f0f9ff');
+    crystalGrad.addColorStop(1, '#bae6fd');
+
+    ctx.fillStyle = crystalGrad;
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(s.x - s.size * 0.5, sy - s.size * 0.5, s.size, s.size, 3);
+    ctx.roundRect(-half, -half, half * 2, half * 2, 6);
     ctx.fill();
     ctx.stroke();
 
-    const glintAlpha = 0.45 + 0.55 * Math.abs(Math.sin(s.phase * 1.6));
-    ctx.strokeStyle = `rgba(250, 204, 21, ${glintAlpha})`;
-    ctx.lineWidth = 1.6;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.beginPath();
-    ctx.moveTo(s.x + 4, sy - 9);
-    ctx.lineTo(s.x + 4, sy - 3);
-    ctx.moveTo(s.x + 1, sy - 6);
-    ctx.lineTo(s.x + 7, sy - 6);
-    ctx.stroke();
+    ctx.moveTo(-half + 4, -half + 4);
+    ctx.lineTo(4, -half + 4);
+    ctx.lineTo(-half + 4, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+
+    const glintAlpha = 0.45 + 0.55 * Math.abs(Math.sin(s.phase * 1.4));
+    drawStarGlint(s.x + half * 0.55, sy - half * 0.55, 5.5, glintAlpha);
   });
 
-  drawAntWithLegsAndNightTorch();
+  collectorTools.forEach(ct => {
+    const cy = ct.y + Math.sin(ct.bob) * 4;
+    ctx.save();
+    ctx.translate(ct.x, cy);
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, -2, 12, 0, Math.PI, false);
+    ctx.moveTo(-12, -2);
+    ctx.lineTo(-12, -10);
+    ctx.moveTo(12, -2);
+    ctx.lineTo(12, -10);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-15.5, -13, 7, 5);
+    ctx.fillRect(8.5, -13, 7, 5);
+
+    ctx.restore();
+  });
+
+  groundUmbrellas.forEach(u => {
+    ctx.save();
+    ctx.translate(u.x, u.y);
+
+    ctx.strokeStyle = '#5c3419';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -24);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(0, -28);
+    ctx.rotate(-0.14);
+    drawBananaLeafShape(ctx, 56, 17);
+    ctx.restore();
+
+    ctx.restore();
+  });
+
+  sugarSacks.forEach(ss => {
+    const bob = Math.sin(ss.pulse) * 2.5;
+    ctx.save();
+    ctx.translate(ss.x, ss.y + bob);
+
+    ctx.fillStyle = 'rgba(252, 211, 77, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, -14, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    const sackGrad = ctx.createLinearGradient(-24, -22, 24, 12);
+    sackGrad.addColorStop(0, '#a16236');
+    sackGrad.addColorStop(1, '#6d3d1c');
+    ctx.fillStyle = sackGrad;
+    ctx.strokeStyle = '#45230c';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-18, -18);
+    ctx.quadraticCurveTo(0, -24, 18, -18);
+    ctx.quadraticCurveTo(28, -4, 24, 12);
+    ctx.quadraticCurveTo(0, 16, -24, 12);
+    ctx.quadraticCurveTo(-28, -4, -18, -18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fcd34d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-19, -15);
+    ctx.quadraticCurveTo(0, -11, 19, -15);
+    ctx.stroke();
+
+    const cubes = [
+      { cx: -10, cy: -24, s: 10 },
+      { cx: 2, cy: -26, s: 11 },
+      { cx: 12, cy: -22, s: 9.5 },
+      { cx: -4, cy: -33, s: 9.5 }
+    ];
+    cubes.forEach(cb => {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(cb.cx - cb.s / 2, cb.cy - cb.s / 2, cb.s, cb.s, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    ctx.restore();
+    drawStarGlint(ss.x + 6, ss.y - 35 + bob, 5, 0.85);
+  });
 
   sparkles.forEach(sp => {
+    ctx.save();
     ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
     ctx.fillStyle = sp.color;
     ctx.beginPath();
     ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   });
-  ctx.globalAlpha = 1;
 
-  popups.forEach(p => {
-    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-    ctx.fillStyle = p.color;
-    ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(p.text, p.x, p.y);
-  });
-  ctx.globalAlpha = 1;
+  const surfBelow = getTerrainSurfaceY(ant.x + ant.w * 0.5);
+  const heightAbove = Math.max(0, surfBelow - (ant.y + ant.h));
+  const shadowScale = Math.max(0.35, 1 - heightAbove / 220);
+  ctx.save();
+  ctx.fillStyle = `rgba(10, 28, 20, ${0.36 * shadowScale})`;
+  ctx.beginPath();
+  ctx.ellipse(ant.x + ant.w * 0.5, surfBelow + 1, 22 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
-  if (raining) {
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
-    ctx.lineWidth = 1.5;
-    rain.forEach(r => {
-      ctx.beginPath();
-      ctx.moveTo(r.x, r.y);
-      ctx.lineTo(r.x - 2.5, r.y + r.len);
-      ctx.stroke();
-    });
+  const palette = getAntPalette();
+  const isNight = !raining && cycleProgress >= 0.68;
+
+  ctx.save();
+  ctx.translate(ant.x + ant.w / 2, ant.y + ant.h / 2);
+
+  ctx.fillStyle = palette.halo;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 26, 17, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (hasSackShield()) {
+    const pulseR = 35 + Math.sin(elapsed * 7) * 2;
+    const bubbleGrad = ctx.createRadialGradient(0, -4, 8, 0, 0, pulseR);
+    bubbleGrad.addColorStop(0, 'rgba(254, 240, 138, 0.06)');
+    bubbleGrad.addColorStop(0.75, 'rgba(250, 204, 21, 0.24)');
+    bubbleGrad.addColorStop(1, 'rgba(253, 224, 71, 0.72)');
+
+    ctx.fillStyle = bubbleGrad;
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, -2, pulseR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
-  drawFeverBar();
+  if (ant.autoCollectorTime > 0) {
+    const ratio = ant.autoCollectorTime / POWERUP_DURATION;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -2, 41, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+    ctx.stroke();
+  }
+
+  ctx.rotate(ant.slopeAngle);
+  ctx.scale(2 - ant.squash, ant.squash);
+
+  if (isNight) {
+    const beamGrad = ctx.createLinearGradient(16, -2, 230, 14);
+    beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.58)');
+    beamGrad.addColorStop(0.65, 'rgba(253, 224, 71, 0.18)');
+    beamGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(15, -4);
+    ctx.lineTo(230, -48);
+    ctx.lineTo(230, 44);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(17, -3, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (ant.sugarSackTime > 0) {
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-36, -5); ctx.lineTo(-20, -5);
+    ctx.moveTo(-40, 3); ctx.lineTo(-22, 3);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = palette.leg;
+  ctx.lineWidth = 2.8;
+  for (let i = -1; i <= 1; i++) {
+    const sw = Math.sin(ant.step + i * 1.5) * 5.5;
+    ctx.beginPath();
+    ctx.moveTo(i * 7.5, 3);
+    ctx.lineTo(i * 9.5 + sw, 13.5);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 2.2;
+
+  ctx.fillStyle = palette.bodyDark;
+  ctx.beginPath(); ctx.ellipse(-12, 1, 10.2, 7.5, -0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = palette.bodyMid;
+  ctx.beginPath(); ctx.ellipse(0, 1, 6.4, 5.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = palette.bodyDark;
+  ctx.beginPath(); ctx.ellipse(10.8, -1, 7, 6.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = palette.eye;
+  ctx.beginPath(); ctx.arc(12.8, -2.5, 2.2, 0, Math.PI * 2); ctx.fill();
+
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(13.8, -5); ctx.quadraticCurveTo(20, -14, 23, -11);
+  ctx.moveTo(12.8, -5); ctx.quadraticCurveTo(17, -15, 21, -14);
+  ctx.stroke();
+
+  if (ant.umbrellaShield && ant.umbrellas > 0) {
+    ctx.strokeStyle = '#6b3e26';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(2, -5);
+    ctx.lineTo(0, -24);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(0, -28);
+    ctx.rotate(-0.12);
+    drawBananaLeafShape(ctx, 62, 18);
+    ctx.restore();
+  }
+
   ctx.restore();
+
+  popups.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.font = '800 14px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(17, 58, 42, 0.92)';
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+    ctx.restore();
+  });
 }
 
-let lastTime = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  update(dt);
-  draw();
-  requestAnimationFrame(loop);
+function drawRainOverlay() {
+  if (!raining) return;
+
+  ctx.fillStyle = 'rgba(15, 29, 48, 0.22)';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  rain.forEach(r => {
+    ctx.moveTo(r.x, r.y);
+    ctx.lineTo(r.x - 2.4, r.y + r.len);
+  });
+  ctx.stroke();
+}
+
+let prevNow = performance.now();
+function frame(now) {
+  const rawDt = (now - prevNow) / 1000;
+  prevNow = now;
+  const dt = Math.min(0.033, Math.max(0.001, Number.isFinite(rawDt) ? rawDt : 0.016));
+
+  try {
+    update(dt);
+  } catch (_) {}
+
+  try {
+    ctx.clearRect(0, 0, w, h);
+    if (activeGame) {
+      drawStaticScene();
+      drawEntities();
+      drawRainOverlay();
+    }
+  } catch (_) {}
+
+  requestAnimationFrame(frame);
 }
 
 resize();
 initRain();
-initAmbientMotes();
-updateStatsUI();
-refreshAccountModal();
-requestAnimationFrame(loop);
+requestAnimationFrame(frame);
