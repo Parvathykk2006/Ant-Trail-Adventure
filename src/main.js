@@ -119,6 +119,7 @@ const RAIN_SHOWER_DURATION = 8.0;
 const BUFF_DURATION = 5.0;
 const FEVER_SUGAR_GOAL = 12;
 const FEVER_DURATION = 4.0;
+const TARGET_SUGAR_COUNT = 22;
 
 const ant = {
   x: 180,
@@ -455,9 +456,9 @@ function addUmbrellaPickup(xPos = w + 200) {
   });
 }
 
-function addSugarTrailCluster(startX, count = 5, waveLift = 26) {
+function addSugarTrailCluster(startX, count = 7, waveLift = 26) {
   const isNarrow = w < 520;
-  const stepX = isNarrow ? 26 : 34;
+  const stepX = isNarrow ? 24 : 30;
   for (let i = 0; i < count; i++) {
     const sx = startX + i * stepX;
     const nearWater = isNearWaterPatch(sx);
@@ -528,8 +529,9 @@ function resetRun() {
 
   const firstSafeX = Math.max(ant.x + 270, Math.round(w * 0.78));
   addWaterPatch(firstSafeX);
-  addSugarTrailCluster(ant.x + 76, 5, 22);
-  addSugarTrailCluster(ant.x + 270, 4, 32);
+  addSugarTrailCluster(ant.x + 68, 7, 22);
+  addSugarTrailCluster(ant.x + 285, 7, 30);
+  addSugarTrailCluster(ant.x + 510, 6, 26);
   addUmbrellaPickup(Math.max(ant.x + 205, w * 0.56));
   addMountain(firstSafeX + 260);
 
@@ -542,7 +544,7 @@ function addMountain(xPos = w + 180) {
   const peakHeight = 138;
   mountains.push({ x: xPos, width: mWidth, peakHeight });
 
-  const steps = [-96, -64, -32, 0, 32, 64, 96];
+  const steps = [-110, -82, -55, -28, 0, 28, 55, 82, 110];
   const centerX = xPos + mWidth * 0.5;
   steps.forEach((offset, idx) => {
     const sx = centerX + offset;
@@ -769,9 +771,6 @@ function update(dt) {
 
   if (ant.feverTime > 0) {
     ant.feverTime = Math.max(0, ant.feverTime - dt);
-    if (Math.random() < dt * 16) {
-      emitSparkles(ant.x + ant.w * 0.2, ant.y + ant.h * 0.5, 1, '#fde047');
-    }
   }
 
   if (!raining && rainCycleTimer >= RAIN_INTERVAL) {
@@ -1023,8 +1022,10 @@ function update(dt) {
     return !hit && s.x > -60;
   });
 
-  if (sugars.length < 8 && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
-    addSugarTrailCluster(w + 90 + Math.random() * 90, 4 + Math.floor(Math.random() * 3), 24 + Math.random() * 18);
+  if (sugars.length < TARGET_SUGAR_COUNT && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
+    const rightmostX = sugars.reduce((maxX, s) => Math.max(maxX, s.x), w + 60);
+    const spawnStartX = Math.max(w + 70, rightmostX + 55);
+    addSugarTrailCluster(spawnStartX, 6 + Math.floor(Math.random() * 4), 24 + Math.random() * 18);
   }
 
   if (umbrellaTimer >= UMBRELLA_INTERVAL && groundUmbrellas.length < 2) {
@@ -1052,7 +1053,6 @@ function update(dt) {
     return !hit && u.x > -80;
   });
 
-  // Brown sugar sack filled with sparkling sugar every 45s -> 5s speed boost + sugar & score
   sugarSacks = sugarSacks.filter(ss => {
     const hit = Math.hypot(cx - ss.x, cy - (ss.y - 12)) < 46;
     if (hit) {
@@ -1074,7 +1074,6 @@ function update(dt) {
     }
   }
 
-  // Magnet every 60s -> lasts 5s
   collectorTools = collectorTools.filter(ct => {
     const hit = Math.hypot(cx - ct.x, cy - ct.y) < 42;
     if (hit) {
@@ -1208,14 +1207,6 @@ function drawAntWithLegsAndNightTorch() {
   ctx.translate(ant.x + ant.w * 0.5, ant.y + ant.h * 0.55);
   ctx.rotate(ant.slopeAngle);
   ctx.scale(1 / ant.squash, ant.squash);
-
-  if (ant.feverTime > 0) {
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 
   if (nightNow) {
     const torchGrad = ctx.createLinearGradient(16, -3, 150, 18);
@@ -1361,7 +1352,6 @@ function draw() {
     ctx.fill();
   }
 
-  // Soft floating motes / night stars for extra atmosphere
   ambientMotes.forEach(m => {
     const alpha = isNight
       ? 0.4 + 0.5 * Math.abs(Math.sin(m.phase))
@@ -1467,7 +1457,6 @@ function draw() {
     ctx.restore();
   });
 
-  // Sparkling sugar cubes with subtle glow
   sugars.forEach(s => {
     const bob = Math.sin(s.phase) * 2.5;
     const sy = s.y + bob;
