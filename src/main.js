@@ -120,7 +120,6 @@ const RAIN_SHOWER_DURATION = 8.0;
 const BUFF_DURATION = 5.0;
 const FEVER_SUGAR_GOAL = 12;
 const FEVER_DURATION = 4.0;
-const MILESTONE_STEP = 250;
 
 const ant = {
   x: 180,
@@ -137,7 +136,6 @@ const ant = {
   sugar: 0,
   feverProgress: 0,
   feverTime: 0,
-  nextMilestone: MILESTONE_STEP,
   combo: 1,
   bestCombo: 1,
   umbrellas: INITIAL_UMBRELLAS,
@@ -372,7 +370,6 @@ let sugars = [];
 let groundUmbrellas = [];
 let sugarSacks = [];
 let collectorTools = [];
-let mushrooms = [];
 let waterPatches = [];
 let sparkles = [];
 let popups = [];
@@ -483,7 +480,6 @@ function resetRun() {
   ant.sugar = 0;
   ant.feverProgress = 0;
   ant.feverTime = 0;
-  ant.nextMilestone = MILESTONE_STEP;
   ant.combo = 1;
   ant.bestCombo = 1;
   ant.umbrellas = INITIAL_UMBRELLAS;
@@ -497,7 +493,6 @@ function resetRun() {
   groundUmbrellas = [];
   sugarSacks = [];
   collectorTools = [];
-  mushrooms = [];
   waterPatches = [];
   sparkles = [];
   popups = [];
@@ -551,15 +546,6 @@ function addMountain(xPos = w + 180) {
       phase: idx * 0.6,
       sparkTimer: 0.14
     });
-  });
-}
-
-function addMushroom(xPos = w + 200) {
-  const surfY = getTerrainSurfaceY(xPos);
-  mushrooms.push({
-    x: xPos,
-    y: surfY,
-    bounceAnim: 0
   });
 }
 
@@ -789,15 +775,6 @@ function update(dt) {
     }
   }
 
-  if (ant.score >= ant.nextMilestone) {
-    const achieved = ant.nextMilestone;
-    ant.nextMilestone += MILESTONE_STEP;
-    ant.score += 35;
-    playTone(620, 'triangle', 0.16, 0.07, 920);
-    emitSparkles(ant.x + ant.w * 0.5, ant.y - 18, 10, '#fde047');
-    addPopup(ant.x + 12, ant.y - 34, `MILESTONE ${achieved}! +35`, '#fde047');
-  }
-
   if (!raining && rainCycleTimer >= RAIN_INTERVAL) {
     rainCycleTimer = 0;
     raining = true;
@@ -902,7 +879,6 @@ function update(dt) {
     groundUmbrellas.forEach(u => { u.x -= runSpeed; u.y = getTerrainSurfaceY(u.x) - 12; });
     sugarSacks.forEach(ss => { ss.x -= runSpeed; ss.y = getTerrainSurfaceY(ss.x) - 12; });
     collectorTools.forEach(ct => { ct.x -= runSpeed; ct.y = getTerrainSurfaceY(ct.x) - 24; });
-    mushrooms.forEach(ms => { ms.x -= runSpeed; ms.y = getTerrainSurfaceY(ms.x); });
     waterPatches.forEach(wp => { wp.x -= runSpeed; wp.y = groundY + 2; });
     mountains.forEach(m => { m.x -= runSpeed; });
     sparkles.forEach(sp => { sp.x -= runSpeed * 0.4; });
@@ -983,9 +959,6 @@ function update(dt) {
     groundUmbrellas.forEach(u => { u.bob += dt * 4; });
     collectorTools.forEach(ct => { ct.bob += dt * 4.5; });
     sugarSacks.forEach(ss => { ss.pulse += dt * 4.5; });
-    mushrooms.forEach(ms => {
-      if (ms.bounceAnim > 0) ms.bounceAnim = Math.max(0, ms.bounceAnim - dt * 4);
-    });
     waterPatches.forEach(wp => {
       wp.wave += dt * 3.5;
       if (wp.x < ant.x - 40) wp.jumped = true;
@@ -1060,25 +1033,6 @@ function update(dt) {
 
   if (sugars.length < 4 && (!lake || Math.abs(w + 110 - lake.x) > 220)) {
     addSugarArc(w + 100 + Math.random() * 110, 3, Math.random() > 0.6);
-  }
-
-  mushrooms = mushrooms.filter(ms => {
-    const hit = Math.hypot(cx - ms.x, (ant.y + ant.h) - (ms.y - 10)) < 34 && ant.vy >= -2;
-    if (hit) {
-      ant.vy = -17.5;
-      ant.grounded = false;
-      ant.jumpsLeft = 1;
-      ant.squash = 1.25;
-      ms.bounceAnim = 1;
-      triggerShake(5, 0.16);
-      playTone(300, 'sine', 0.2, 0.08, 740);
-      emitSparkles(ms.x, ms.y - 14, 9, '#f9a8d4');
-      addPopup(ms.x, ms.y - 34, 'SUPER BOUNCE!', '#f9a8d4');
-    }
-    return ms.x > -80;
-  });
-  if (mushrooms.length < 1 && Math.random() < dt * 0.22 && (!lake || Math.abs(w + 200 - lake.x) > 240)) {
-    addMushroom(w + 200 + Math.random() * 180);
   }
 
   if (umbrellaTimer >= UMBRELLA_INTERVAL && groundUmbrellas.length < 2) {
@@ -1171,8 +1125,7 @@ function update(dt) {
 
   const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > 360);
   const noMountainThere = mountains.every(m => (w + 240) < m.x - 40 || (w + 240) > m.x + m.width + 40);
-  const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 160);
-  if (waterPatches.length < 2 && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * 0.45 && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
+  if (waterPatches.length < 2 && clearWaterGap && noMountainThere && Math.random() < dt * 0.45 && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
     addWaterPatch(w + 240 + Math.random() * 160);
   }
 
@@ -1290,7 +1243,6 @@ function drawAntWithLegsAndNightTorch() {
     ctx.stroke();
   }
 
-  // Head torch beam ONLY during Night
   if (nightNow) {
     const torchGrad = ctx.createLinearGradient(16, -3, 150, 18);
     torchGrad.addColorStop(0, 'rgba(254, 240, 138, 0.46)');
@@ -1352,7 +1304,6 @@ function drawAntWithLegsAndNightTorch() {
   ctx.quadraticCurveTo(18, -11, 21, -9);
   ctx.stroke();
 
-  // Torch mounted on ant head (glows only at night)
   ctx.fillStyle = '#334155';
   ctx.fillRect(13, -5, 6, 4);
   ctx.fillStyle = nightNow ? '#fef08a' : '#64748b';
@@ -1528,20 +1479,6 @@ function draw() {
     ctx.beginPath();
     ctx.arc(0, 0, 10, Math.PI, 0);
     ctx.stroke();
-    ctx.restore();
-  });
-
-  mushrooms.forEach(ms => {
-    const scaleY = 1 + ms.bounceAnim * 0.25;
-    ctx.save();
-    ctx.translate(ms.x, ms.y);
-    ctx.scale(1, scaleY);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(-5, -14, 10, 14);
-    ctx.fillStyle = '#ec4899';
-    ctx.beginPath();
-    ctx.arc(0, -14, 14, Math.PI, 0);
-    ctx.fill();
     ctx.restore();
   });
 
