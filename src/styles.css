@@ -15,6 +15,7 @@ body {
   color: #14221c;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #login-page {
@@ -40,10 +41,10 @@ body {
 
 .sun-orb {
   position: fixed;
-  top: 32px;
-  right: 48px;
-  width: 110px;
-  height: 110px;
+  top: 28px;
+  right: 36px;
+  width: 96px;
+  height: 96px;
   border-radius: 999px;
   background: radial-gradient(circle, #fffbeb 18%, #fde047 58%, #f59e0b 100%);
   box-shadow: 0 0 45px rgba(250, 204, 21, 0.75);
@@ -69,51 +70,51 @@ body {
 }
 
 .kid-cloud.c1 {
-  top: 68px;
+  top: 64px;
   left: 7%;
-  width: 130px;
-  height: 38px;
+  width: 120px;
+  height: 36px;
 }
 
 .kid-cloud.c1::before {
-  width: 54px;
-  height: 54px;
-  top: -22px;
-  left: 18px;
+  width: 50px;
+  height: 50px;
+  top: -20px;
+  left: 16px;
 }
 
 .kid-cloud.c1::after {
+  width: 38px;
+  height: 38px;
+  top: -14px;
+  right: 18px;
+}
+
+.kid-cloud.c2 {
+  top: 118px;
+  right: 10%;
+  width: 140px;
+  height: 40px;
+}
+
+.kid-cloud.c2::before {
+  width: 58px;
+  height: 58px;
+  top: -24px;
+  left: 22px;
+}
+
+.kid-cloud.c2::after {
   width: 42px;
   height: 42px;
   top: -15px;
   right: 20px;
 }
 
-.kid-cloud.c2 {
-  top: 124px;
-  right: 12%;
-  width: 150px;
-  height: 42px;
-}
-
-.kid-cloud.c2::before {
-  width: 62px;
-  height: 62px;
-  top: -25px;
-  left: 24px;
-}
-
-.kid-cloud.c2::after {
-  width: 46px;
-  height: 46px;
-  top: -16px;
-  right: 22px;
-}
-
 .login-top-bar {
   position: relative;
   z-index: 5;
-  padding: 14px 18px;
+  padding: 14px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -127,7 +128,7 @@ body {
   border: 3px solid #16a34a;
   padding: 7px 14px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
   box-shadow: 0 5px 0 #15803d;
   display: inline-flex;
@@ -147,15 +148,15 @@ body {
   z-index: 6;
   margin: auto;
   width: 100%;
-  max-width: 460px;
-  padding: 0 16px;
+  max-width: 450px;
+  padding: 0 14px;
 }
 
 .kid-card {
-  background: #fffdf7;
+  background: rgba(255, 253, 247, 0.98);
   border: 4px solid #16a34a;
-  border-radius: 30px;
-  padding: 24px 22px;
+  border-radius: 28px;
+  padding: 22px 20px;
   box-shadow: 0 10px 0 #15803d, 0 22px 44px rgba(15, 23, 42, 0.25);
 }
 
@@ -163,16 +164,16 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .kid-mascot {
-  width: 58px;
-  height: 58px;
-  border-radius: 20px;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
   background: #fef08a;
   border: 3px solid #ea580c;
-  box-shadow: 0 5px 0 #c2410c;
+  box-shadow: 0 4px 0 #c2410c;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -180,7 +181,7 @@ body {
 }
 
 .kid-card h1 {
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 900;
   color: #14532d;
   line-height: 1.08;
@@ -191,7 +192,7 @@ body {
 }
 
 .kid-card .sub {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #475569;
   margin-top: 4px;
@@ -200,15 +201,15 @@ body {
 .kid-perks {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 7px;
+  margin-bottom: 14px;
 }
 
 .kid-perk {
   background: #f0fdf4;
   border: 2px solid #86efac;
-  border-radius: 16px;
-  padding: 8px 6px;
+  border-radius: 15px;
+  padding: 8px 5px;
   text-align: center;
 }
 
@@ -224,14 +225,14 @@ body {
 
 .kid-perk b {
   display: block;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #14532d;
   font-weight: 900;
 }
 
 .kid-perk span {
   display: block;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #334155;
   font-weight: 700;
   margin-top: 2px;
@@ -251,7 +252,7 @@ body {
 
 .field input {
   width: 100%;
-  padding: 12px 15px;
+  padding: 12px 14px;
   font-size: 16px;
   font-weight: 800;
   color: #1e293b;
@@ -284,11 +285,6 @@ body {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.kid-play-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 0 #9a3412;
-}
-
 .kid-play-btn:active {
   transform: translateY(3px);
   box-shadow: 0 3px 0 #9a3412;
@@ -298,7 +294,7 @@ body {
   margin-top: 12px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   justify-content: center;
 }
 
@@ -306,9 +302,9 @@ body {
   background: #fef3c7;
   border: 2px solid #fbbf24;
   color: #78350f;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border-radius: 999px;
 }
 
@@ -351,7 +347,7 @@ canvas {
 
 #hud {
   position: fixed;
-  top: 12px;
+  top: max(10px, env(safe-area-inset-top));
   left: 12px;
   right: 12px;
   z-index: 15;
@@ -374,7 +370,7 @@ canvas {
   background: rgba(250, 246, 238, 0.95);
   color: #14221c;
   border: 2px solid rgba(17, 58, 42, 0.2);
-  padding: 6px 11px;
+  padding: 6px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 800;
@@ -392,12 +388,12 @@ canvas {
   background: #113a2a;
   color: #fef3c7;
   border-color: #fcd34d;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .badge.score-pill strong {
   color: #fcd34d;
-  font-size: 14.5px;
+  font-size: 14px;
 }
 
 .badge.fever.active {
@@ -452,6 +448,45 @@ canvas {
   font-weight: 800;
   color: #14221c;
   box-shadow: 0 5px 14px rgba(0, 0, 0, 0.14);
+}
+
+/* Tactile bottom thumb pad for mobile & small viewports */
+#mobile-pad {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 16;
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.pad-btn {
+  pointer-events: auto;
+  touch-action: manipulation;
+  border: 3px solid #14532d;
+  border-radius: 999px;
+  padding: 12px 18px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #14532d;
+  background: rgba(255, 253, 247, 0.94);
+  box-shadow: 0 5px 0 #15803d, 0 10px 20px rgba(0, 0, 0, 0.2);
+}
+
+.pad-btn.jump {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+  border-color: #9a3412;
+  color: #ffffff;
+  box-shadow: 0 5px 0 #9a3412, 0 10px 20px rgba(0, 0, 0, 0.24);
+  padding: 13px 24px;
+}
+
+.pad-btn:active {
+  transform: translateY(2px);
 }
 
 #account-modal {
@@ -538,16 +573,16 @@ canvas {
 
 #boat-prompt {
   position: fixed;
-  bottom: 24px;
+  bottom: 74px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
   background: #113a2a;
   color: #fef3c7;
   border: 2px solid #fcd34d;
-  padding: 10px 20px;
+  padding: 9px 18px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 800;
   display: none;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
@@ -632,14 +667,18 @@ canvas {
   font-weight: 900;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .kid-card {
-    padding: 20px 16px;
+    padding: 18px 15px;
     border-radius: 24px;
   }
 
   .kid-card h1 {
-    font-size: 22px;
+    font-size: 21px;
+  }
+
+  .hud-detail {
+    display: none;
   }
 
   .badge,
@@ -649,10 +688,14 @@ canvas {
   }
 
   .badge.score-pill {
-    font-size: 12px;
+    font-size: 11.5px;
   }
 
   .badge.score-pill strong {
     font-size: 13px;
+  }
+
+  #mobile-pad.active {
+    display: flex;
   }
 }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Ant Trail Adventure</title>
   <link rel="stylesheet" href="src/styles.css" />
 </head>
@@ -15,7 +15,7 @@
 
     <div class="login-top-bar">
       <div class="kid-pill">ANT TRAIL ADVENTURE</div>
-      <div class="kid-pill amber">Sugar Fever + Umbrellas</div>
+      <div class="kid-pill amber">Mobile &amp; Desktop</div>
     </div>
 
     <div class="login-center">
@@ -33,7 +33,7 @@
           </div>
           <div>
             <h1>Ant Trail <span>Adventure</span></h1>
-            <p class="sub">Chain sparkling sugar for Sugar Fever &amp; collect umbrellas for rain protection!</p>
+            <p class="sub">Tap to jump &amp; double-jump, swipe down to drop fast, and collect umbrellas for rain protection!</p>
           </div>
         </div>
 
@@ -44,7 +44,7 @@
           </div>
           <div class="kid-perk y">
             <b>Every 45s (5s)</b>
-            <span>Sugar Sack + Shield</span>
+            <span>Sack + Shield</span>
           </div>
           <div class="kid-perk b">
             <b>Every 60s (5s)</b>
@@ -67,8 +67,8 @@
         <button type="submit" class="kid-play-btn">Start Adventure →</button>
 
         <div class="kid-controls">
-          <span class="kid-tag">Space / Tap = Jump</span>
-          <span class="kid-tag">↓ / Swipe = Fast Drop</span>
+          <span class="kid-tag">Tap = Jump / 2x Jump</span>
+          <span class="kid-tag">Swipe ↓ = Fast Drop</span>
           <span class="kid-tag">E = Boat</span>
           <span class="kid-tag">P = Pause</span>
         </div>
@@ -84,23 +84,29 @@
 
   <main id="game-viewport">
     <div id="hud">
-      <div class="hud-row">
+      <div class="hud-row hud-primary">
         <div class="badge"><strong id="hud-name">Runner</strong></div>
         <div class="badge score-pill">Score: <strong id="hud-score">0</strong></div>
         <div class="badge">Combo: <strong id="hud-combo">x1</strong></div>
-        <div class="badge fever" id="badge-fever">Fever: <strong id="hud-fever">Off</strong></div>
-        <div class="badge warm">Speed: <strong id="hud-speed">1.0x</strong></div>
-        <div class="badge">Phase: <strong id="hud-phase">Day</strong></div>
-      </div>
-      <div class="hud-row">
+        <div class="badge fever" id="badge-fever">Fever: <strong id="hud-fever">0/12</strong></div>
         <div class="badge leaf active" id="badge-leaves">Umbrellas: <strong id="hud-leaves">2</strong></div>
-        <div class="badge magnet" id="badge-magnet">Magnet: <strong id="hud-collector">Off</strong></div>
-        <div class="badge shield" id="badge-shield">Shield: <strong id="hud-shield">Off</strong></div>
-        <div class="badge">Sugar: <strong id="hud-sugar">0</strong></div>
+      </div>
+
+      <div class="hud-row hud-secondary">
+        <div class="badge warm hud-detail">Speed: <strong id="hud-speed">1.0x</strong></div>
+        <div class="badge hud-detail">Phase: <strong id="hud-phase">Day</strong></div>
+        <div class="badge magnet hud-detail" id="badge-magnet">Magnet: <strong id="hud-collector">Off</strong></div>
+        <div class="badge shield hud-detail" id="badge-shield">Shield: <strong id="hud-shield">Off</strong></div>
+        <div class="badge hud-detail">Sugar: <strong id="hud-sugar">0</strong></div>
         <button class="sound-btn" id="account-toggle" type="button" title="Runner Account">Account</button>
         <button class="sound-btn" id="pause-toggle" type="button" title="Pause or Resume">Pause</button>
         <button class="sound-btn" id="sound-toggle" type="button" title="Toggle Sound">Sound On</button>
       </div>
+    </div>
+
+    <div id="mobile-pad" aria-hidden="false">
+      <button type="button" id="drop-btn" class="pad-btn">↓ Fast Drop</button>
+      <button type="button" id="jump-btn" class="pad-btn jump">↑ Jump</button>
     </div>
 
     <div id="account-modal" aria-hidden="true">
@@ -126,7 +132,7 @@
 
     <div id="pause-banner">Paused — Press [P] or click Pause to continue</div>
 
-    <div id="boat-prompt">Lake Boat Ready! Press [E] or ride right onto it!</div>
+    <div id="boat-prompt">Lake Boat Ready! Tap Jump or press [E] to board!</div>
 
     <div id="end-screen">
       <div class="end-card">
