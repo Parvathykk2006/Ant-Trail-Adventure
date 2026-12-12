@@ -549,3 +549,59 @@ canvas {
 
 #canvas { touch-action: none; }
 
+/* ===== v3: fresh look, levels, phone support ===== */
+body, button, input { font-family: 'Fredoka', 'Trebuchet MS', system-ui, sans-serif; }
+@supports (height: 100dvh) { #login-page, #game-viewport, #level-select { height: 100dvh; } }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.hidden { display: none !important; }
+
+.kid-card { border: 0; border-radius: 30px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28); }
+.kid-pill { border-width: 2px; box-shadow: 0 4px 0 #15803d; }
+.kid-play-btn { border: 0; background: linear-gradient(180deg, #34d399 0%, #059669 100%); box-shadow: 0 6px 0 #047857; margin-bottom: 10px; }
+.kid-play-btn:hover { box-shadow: 0 8px 0 #047857; }
+.kid-play-btn:active { box-shadow: 0 2px 0 #047857; }
+.ghost-btn { width: 100%; padding: 12px; border-radius: 999px; border: 2px solid #94a3b8; background: transparent; color: #334155; font-size: 15px; font-weight: 600; cursor: pointer; }
+.ghost-btn:hover { background: #e2e8f0; }
+
+.badge, .sound-btn { background: rgba(10, 36, 26, 0.72); color: #f0fdf4; border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); box-shadow: none; font-weight: 500; }
+.badge strong, .badge.leaf strong, .badge.magnet strong, .badge.shield strong, .badge.warm strong { color: #fde68a; }
+.badge.score-pill { background: linear-gradient(180deg, #fbbf24, #f59e0b); color: #422006; border-color: #fde68a; }
+.badge.score-pill strong { color: #422006; }
+.badge.leaf.active, .badge.magnet.active, .badge.shield.active { background: rgba(22, 163, 74, 0.85); border-color: #86efac; }
+
+#level-progress { flex-basis: 100%; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 12.5px; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.lp-track { flex: 1; height: 10px; background: rgba(255, 255, 255, 0.28); border-radius: 999px; overflow: hidden; }
+#level-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #4ade80, #fbbf24); border-radius: 999px; transition: width 0.2s linear; }
+
+#level-select { position: fixed; inset: 0; z-index: 38; overflow-y: auto; background: linear-gradient(180deg, #0f766e 0%, #166534 100%); padding: 28px 16px; }
+.ls-inner { max-width: 760px; margin: 0 auto; text-align: center; color: #fff; }
+.ls-inner h2 { font-size: clamp(28px, 6vw, 40px); font-weight: 700; }
+.ls-sub { margin: 6px 0 22px; color: #bbf7d0; font-size: 15px; }
+#level-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.lv-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px; border: 0; border-radius: 22px; background: #fffdf7; color: #14532d; cursor: pointer; box-shadow: 0 6px 0 #166534; transition: transform 0.12s; }
+.lv-card:active { transform: translateY(3px); }
+.lv-card b { font-size: 14px; font-weight: 600; line-height: 1.15; }
+.lv-card small { color: #64748b; font-size: 11.5px; }
+.lv-num { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #22c55e; color: #fff; font-size: 22px; font-weight: 700; }
+.lv-card.locked { background: #cbd5e1; color: #64748b; box-shadow: 0 6px 0 #94a3b8; cursor: not-allowed; }
+.lv-card.locked .lv-num { background: #94a3b8; }
+
+#drop-btn { display: none; position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 16; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; background: rgba(5, 150, 105, 0.9); color: #fff; font-size: 24px; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35); }
+@media (pointer: coarse) { #drop-btn { display: block; } }
+
+@media (max-width: 640px) {
+  #hud { top: 8px; left: 8px; right: 8px; gap: 6px; }
+  .hud-row { gap: 5px; }
+  .badge, .sound-btn { padding: 5px 9px; font-size: 11.5px; }
+  .hide-sm { display: none !important; }
+  #pause-banner { top: 96px; font-size: 12.5px; padding: 8px 14px; }
+  #boat-prompt { font-size: 13px; padding: 10px 16px; width: 88%; text-align: center; bottom: 96px; }
+  .kid-card { padding: 20px 16px; }
+  .kid-card h1 { font-size: 23px; }
+  .kid-perk b { font-size: 11px; }
+  .kid-perk span { font-size: 10px; }
+  .sun-orb { width: 70px; height: 70px; right: 20px; }
+  #level-grid { grid-template-columns: repeat(2, 1fr); }
+  .end-card { padding: 24px 18px; }
+  .stat-tile b { font-size: 18px; }
+}

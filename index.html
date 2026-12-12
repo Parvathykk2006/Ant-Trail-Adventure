@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>ANT RUN — Are You Bored?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/styles.css" />
 </head>
 <body>
@@ -15,7 +18,7 @@
 
     <div class="login-top-bar">
       <div class="kid-pill">ANT RUN · <span>ARE YOU BORED?</span></div>
-      <div class="kid-pill amber">10 Banana Leaves Ready!</div>
+      <div class="kid-pill amber">8 Levels to Unlock!</div>
     </div>
 
     <div class="login-center">
@@ -39,16 +42,16 @@
 
         <div class="kid-perks">
           <div class="kid-perk">
-            <b>10 Leaves + 30s</b>
-            <span>Banana Leaf</span>
+            <b>3 Rain Leaves</b>
+            <span>+1 every 30s</span>
           </div>
           <div class="kid-perk y">
             <b>Every 40s</b>
             <span>Shield +1 &amp; x2</span>
           </div>
           <div class="kid-perk b">
-            <b>50s / 55s</b>
-            <span>Magnet / Rain</span>
+            <b>Magnet</b>
+            <span>Grab all sugar</span>
           </div>
         </div>
 
@@ -82,23 +85,33 @@
     <div class="scenery-soil" aria-hidden="true"></div>
   </section>
 
+  <section id="level-select" class="hidden">
+    <div class="ls-inner">
+      <h2>Choose a Level</h2>
+      <p class="ls-sub">Finish a level to unlock the next one.</p>
+      <div id="level-grid"></div>
+    </div>
+  </section>
+
   <main id="game-viewport">
     <div id="hud">
       <div class="hud-row">
-        <div class="badge"><strong id="hud-name">Player</strong></div>
+        <div class="badge hide-sm"><strong id="hud-name">Player</strong></div>
         <div class="badge score-pill">Score: <strong id="hud-score">0</strong></div>
         <div class="badge">Combo: <strong id="hud-combo">x1</strong></div>
-        <div class="badge warm">Speed: <strong id="hud-speed">1.0x</strong></div>
-        <div class="badge">Phase: <strong id="hud-phase">Day</strong></div>
+        <div class="badge warm hide-sm">Level: <strong id="hud-speed">1</strong></div>
+        <div class="badge hide-sm">Phase: <strong id="hud-phase">Day</strong></div>
       </div>
       <div class="hud-row">
-        <div class="badge leaf active" id="badge-leaves">Leaves: <strong id="hud-leaves">10</strong></div>
+        <div class="badge leaf active" id="badge-leaves">Rain Leaf: <strong id="hud-leaves">10</strong></div>
         <div class="badge magnet" id="badge-magnet">Magnet: <strong id="hud-collector">Off</strong></div>
         <div class="badge shield" id="badge-shield">Shield: <strong id="hud-shield">Off</strong></div>
-        <div class="badge">Sugar: <strong id="hud-sugar">0</strong></div>
+        <div class="badge hide-sm">Sugar: <strong id="hud-sugar">0</strong></div>
+        <button class="sound-btn" id="menu-toggle" type="button" title="All levels">Levels</button>
         <button class="sound-btn" id="pause-toggle" type="button" title="Pause or Resume">Pause</button>
         <button class="sound-btn" id="sound-toggle" type="button" title="Toggle Sound">Sound On</button>
       </div>
+      <div id="level-progress"><span id="level-name">Level 1</span><div class="lp-track"><div id="level-fill"></div></div></div>
     </div>
 
     <div id="pause-banner">Paused — Press [P] or click Pause to continue</div>
@@ -115,11 +128,14 @@
           <div class="stat-tile"><span>Sugar</span><b id="end-sugar">0</b></div>
           <div class="stat-tile"><span>Best Combo</span><b id="end-streak">x1</b></div>
         </div>
-        <button class="kid-play-btn" id="play-again-btn">Play Again →</button>
+        <button class="kid-play-btn" id="next-level-btn" style="display:none">Next Level →</button>
+        <button class="kid-play-btn" id="play-again-btn">Try Again →</button>
+        <button class="ghost-btn" id="menu-btn" type="button">All Levels</button>
       </div>
     </div>
 
     <canvas id="canvas"></canvas>
+    <button id="drop-btn" type="button" aria-label="Fast drop">▼</button>
   </main>
 
   <script type="module" src="src/main.js"></script>

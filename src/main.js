@@ -39,6 +39,14 @@ const endScore = document.getElementById('end-score');
 const endSugar = document.getElementById('end-sugar');
 const endStreak = document.getElementById('end-streak');
 const playAgainBtn = document.getElementById('play-again-btn');
+const nextLevelBtn = document.getElementById('next-level-btn');
+const menuBtn = document.getElementById('menu-btn');
+const menuToggle = document.getElementById('menu-toggle');
+const dropBtn = document.getElementById('drop-btn');
+const levelSelect = document.getElementById('level-select');
+const levelGrid = document.getElementById('level-grid');
+const levelFill = document.getElementById('level-fill');
+const levelNameEl = document.getElementById('level-name');
 
 let soundEnabled = true;
 let paused = false;
@@ -85,13 +93,26 @@ let w = window.innerWidth || 1024;
 let h = window.innerHeight || 700;
 let groundY = Math.round(h * 0.77);
 
-const INITIAL_BANANA_LEAVES = 10;
+const INITIAL_BANANA_LEAVES = 3;
 const UMBRELLA_INTERVAL = 30.0;
 const SACK_INTERVAL = 40.0;
 const MAGNET_INTERVAL = 50.0;
 const RAIN_INTERVAL = 55.0;
 const RAIN_SHOWER_DURATION = 8.0;
 const POWERUP_DURATION = 5.0;
+
+const LEVELS = [
+  { name: 'Sunny Meadow',   dur: 40, speed: 4.2, hazard: 0.40, rocks: 0,    rain: false, phase: 0.04 },
+  { name: 'Pebble Path',    dur: 45, speed: 4.6, hazard: 0.50, rocks: 0.35, rain: false, phase: 0.12 },
+  { name: 'Sugar Hills',    dur: 50, speed: 5.0, hazard: 0.55, rocks: 0.35, rain: false, phase: 0.22 },
+  { name: 'Sunset Trail',   dur: 55, speed: 5.3, hazard: 0.60, rocks: 0.40, rain: false, phase: 0.42 },
+  { name: 'Rainy Forest',   dur: 55, speed: 5.5, hazard: 0.65, rocks: 0.40, rain: true,  phase: 0.20 },
+  { name: 'Moonlit Garden', dur: 60, speed: 5.9, hazard: 0.70, rocks: 0.45, rain: false, phase: 0.74 },
+  { name: 'Storm Valley',   dur: 60, speed: 6.3, hazard: 0.80, rocks: 0.50, rain: true,  phase: 0.72 },
+  { name: 'Ant King Run',   dur: 70, speed: 6.8, hazard: 0.90, rocks: 0.55, rain: false, phase: 0.45 }
+];
+const cfg = () => LEVELS[level - 1];
+const levelGoal = () => cfg().dur * cfg().speed * 60;
 
 const ant = {
   x: 180,
@@ -153,7 +174,7 @@ let cycleProgress = 0;
 let raining = false;
 let distanceTravelled = 0;
 let level = 1;
-const levelSpeed = () => 4.4 + Math.min(3.2, (level - 1) * 0.42);
+const levelSpeed = () => cfg().speed + Math.min(0.6, (distanceTravelled / levelGoal()) * 0.6);
 let hudSyncTimer = 0;
 
 function getWeatherPhase() {
@@ -314,10 +335,9 @@ function resetRun() {
   rainCycleTimer = 0;
   rainActiveTimer = 0;
 
-  cycleProgress = 0;
+  cycleProgress = cfg().phase;
   raining = false;
   distanceTravelled = 0;
-  level = 1;
   hudSyncTimer = 0;
 
   ant.x = Math.min(210, Math.round(w * 0.18));
@@ -488,6 +508,8 @@ function updateStatsUI() {
   hudSugar.textContent = ant.sugar;
   hudPhase.textContent = getWeatherPhase();
   hudLeaves.textContent = ant.umbrellas;
+  levelFill.style.width = Math.min(100, (distanceTravelled / levelGoal()) * 100) + '%';
+  levelNameEl.textContent = `Level ${level}: ${cfg().name}`;
 
   if (ant.umbrellas > 0) {
     badgeLeaves.classList.add('active');
@@ -496,7 +518,7 @@ function updateStatsUI() {
   }
 
   const boosted = ant.sugarSackTime > 0;
-  hudSpeed.textContent = boosted ? `Speed x2 (${Math.ceil(ant.sugarSackTime)}s)` : `Lv ${level}`;
+  hudSpeed.textContent = boosted ? `x2 boost ${Math.ceil(ant.sugarSackTime)}s` : `${level}/${LEVELS.length}`;
 
   if (ant.autoCollectorTime > 0) {
     hudCollector.textContent = `${ant.autoCollectorTime.toFixed(1)}s`;
@@ -518,7 +540,7 @@ function updateStatsUI() {
   }
 }
 
-function finishRun(heading, msg) {
+function finishRun(heading, msg, won = false) {
   if (ended) return;
   ended = true;
   paused = false;
@@ -527,7 +549,8 @@ function finishRun(heading, msg) {
   isFirstPlayEver = false;
   boatPrompt.style.display = 'none';
   updateStatsUI();
-  playTone(240, 'sawtooth', 0.24, 0.07, 120);
+  if (won) playTone(660, 'triangle', 0.4, 0.08, 1100);
+  else playTone(240, 'sawtooth', 0.24, 0.07, 120);
 
   const finalVal = Math.floor(ant.score);
   if (finalVal > bestScore) {
@@ -541,24 +564,73 @@ function finishRun(heading, msg) {
   endScore.textContent = finalVal;
   endSugar.textContent = ant.sugar;
   endStreak.textContent = `x${ant.bestCombo}`;
+  nextLevelBtn.style.display = won && level < LEVELS.length ? 'block' : 'none';
+  playAgainBtn.textContent = won ? 'Replay Level' : 'Try Again →';
   endScreen.style.display = 'flex';
+}
+
+function winLevel() {
+  if (ended) return;
+  const unlocked = Number(safeStorage.get('ant_run_unlocked') || 1);
+  if (level >= unlocked && level < LEVELS.length) safeStorage.set('ant_run_unlocked', String(level + 1));
+  const last = level === LEVELS.length;
+  finishRun(
+    last ? 'You Beat the Game!' : `Level ${level} Complete!`,
+    last ? `Amazing, ${playerName}! You finished every level!` : `Level ${level + 1} is unlocked. Great running, ${playerName}!`,
+    true
+  );
+}
+
+function buildLevelMenu() {
+  const unlocked = Number(safeStorage.get('ant_run_unlocked') || 1);
+  levelGrid.innerHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const n = i + 1;
+    const open = n <= unlocked;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lv-card' + (open ? '' : ' locked');
+    b.disabled = !open;
+    b.innerHTML = `<span class="lv-num">${n}</span><b>${lv.name}</b><small>${open ? lv.dur + ' sec run' : 'Locked'}</small>`;
+    b.addEventListener('click', () => startLevel(n));
+    levelGrid.appendChild(b);
+  });
+}
+
+function startLevel(n) {
+  level = n;
+  levelSelect.classList.add('hidden');
+  activeGame = true;
+  resize();
+  initRain();
+  resetRun();
+}
+
+function goMenu() {
+  activeGame = false;
+  paused = false;
+  pauseToggle.textContent = 'Pause';
+  pauseBanner.style.display = 'none';
+  endScreen.style.display = 'none';
+  boatPrompt.style.display = 'none';
+  buildLevelMenu();
+  levelSelect.classList.remove('hidden');
 }
 
 loginForm.addEventListener('submit', (e) => {
   e.preventDefault();
   playerName = runnerNameInput.value.trim() || 'Ant Friend';
   if (document.activeElement) document.activeElement.blur();
-  activeGame = true;
   loginPage.classList.add('slide-out');
-  resize();
-  initRain();
-  resetRun();
+  buildLevelMenu();
+  levelSelect.classList.remove('hidden');
 });
 
-playAgainBtn.addEventListener('click', () => {
-  resize();
-  resetRun();
-});
+playAgainBtn.addEventListener('click', () => { resize(); resetRun(); });
+nextLevelBtn.addEventListener('click', () => { level = Math.min(LEVELS.length, level + 1); resize(); resetRun(); });
+menuBtn.addEventListener('click', goMenu);
+menuToggle.addEventListener('click', goMenu);
+dropBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); triggerFastDrop(); });
 
 function lerp(a, b, t) { return a + (b - a) * t; }
 function mixRgb(a, b, t) {
@@ -595,9 +667,9 @@ function update(dt) {
   magnetTimer += dt;
   rainCycleTimer += dt;
 
-  cycleProgress = (cycleProgress + dt / LIGHT_CYCLE_DURATION) % 1;
+  cycleProgress = Math.min(0.99, cfg().phase + (distanceTravelled / levelGoal()) * 0.12);
 
-  if (!raining && rainCycleTimer >= RAIN_INTERVAL) {
+  if (!raining && cfg().rain && rainCycleTimer >= 18) {
     rainCycleTimer = 0;
     raining = true;
     rainActiveTimer = RAIN_SHOWER_DURATION;
@@ -608,11 +680,11 @@ function update(dt) {
       ant.umbrellaShield = true;
       ant.rainUsedLeafThisShower = true;
       ant.wetness = 0;
-      addPopup(ant.x + 20, ant.y - 28, 'BANANA LEAF USED IN RAIN!', '#86efac');
+      addPopup(ant.x + 20, ant.y - 28, 'RAIN LEAF USED!', '#86efac');
     } else {
       finishRun(
-        'Wet in Rain — No Banana Leaf!',
-        `${playerName}, rain started every 55s and you had 0 banana leaf umbrellas left!`
+        'Wet in Rain — No Rain Leaf!',
+        `${playerName}, the rain came and you had no rain leaf left!`
       );
       return;
     }
@@ -624,8 +696,8 @@ function update(dt) {
       ant.wetness += dt * 0.45;
       if (ant.wetness >= 1) {
         finishRun(
-          'Wet in Rain — No Banana Leaf!',
-          `${playerName}, your ant got wet in the rain with no banana leaf umbrella!`
+          'Wet in Rain — No Rain Leaf!',
+          `${playerName}, your ant got wet in the rain with no rain leaf umbrella!`
         );
         return;
       }
@@ -692,12 +764,7 @@ function update(dt) {
     const runSpeed = Math.max(3.2, levelSpeed() * mult * inclineFactor * frameScale);
 
     distanceTravelled += runSpeed;
-    const newLevel = 1 + Math.floor(distanceTravelled / 5200);
-    if (newLevel > level) {
-      level = newLevel;
-      addPopup(w * 0.5, h * 0.3, `LEVEL ${level}! Faster!`, '#fde047');
-      playTone(620, 'triangle', 0.25, 0.08, 980);
-    }
+    if (distanceTravelled >= levelGoal()) { winLevel(); return; }
     ant.score += (runSpeed * 0.18) * ant.combo;
 
     sugars.forEach(s => { s.x -= runSpeed; });
@@ -866,7 +933,7 @@ function update(dt) {
     ant.umbrellaShield = true;
     playTone(440, 'sine', 0.16, 0.07, 680);
     emitSparkles(ant.x + ant.w * 0.5, ant.y - 12, 8, '#86efac');
-    addPopup(ant.x + 20, ant.y - 28, '+1 BANANA LEAF!', '#86efac');
+    addPopup(ant.x + 20, ant.y - 28, '+1 RAIN LEAF!', '#86efac');
   }
 
   groundUmbrellas = groundUmbrellas.filter(u => {
@@ -877,7 +944,7 @@ function update(dt) {
       ant.wetness = 0;
       playTone(420, 'sine', 0.16, 0.07, 660);
       emitSparkles(u.x, u.y - 18, 8, '#86efac');
-      addPopup(u.x, u.y - 26, '+1 BANANA LEAF!', '#86efac');
+      addPopup(u.x, u.y - 26, '+1 RAIN LEAF!', '#86efac');
     }
     return !hit && u.x > -80;
   });
@@ -939,7 +1006,7 @@ function update(dt) {
       }
       finishRun(
         wp.kind === 'rock' ? 'Bumped into a Rock!' : 'Splashed in Blue Water!',
-        `${playerName}, tap Space, ↑, or click to Jump (or Double-Jump) cleanly over blue water patches!`
+        `${playerName}, tap Space, ↑, or click to Jump (or Double-Jump) cleanly over water patches and rocks!`
       );
     }
     return wp.x > -100;
@@ -948,8 +1015,8 @@ function update(dt) {
   const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > 360);
   const noMountainThere = mountains.every(m => (w + 240) < m.x - 40 || (w + 240) > m.x + m.width + 40);
   const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 160);
-  if (waterPatches.length < 2 && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * (0.45 + level * 0.05) && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
-    addWaterPatch(w + 240 + Math.random() * 160, level > 1 && Math.random() < 0.4 ? 'rock' : 'water');
+  if (waterPatches.length < (level > 4 ? 3 : 2) && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * cfg().hazard && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
+    addWaterPatch(w + 240 + Math.random() * 160, Math.random() < cfg().rocks ? 'rock' : 'water');
   }
 
   if (raining) {
