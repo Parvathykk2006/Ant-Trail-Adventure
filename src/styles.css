@@ -608,3 +608,4 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 .stars { font-style: normal; color: #f59e0b; font-size: 15px; letter-spacing: 2px; }
 .lv-card.locked .stars { display: none; }
+.lv-card .tag { background: #dcfce7; color: #166534; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; }

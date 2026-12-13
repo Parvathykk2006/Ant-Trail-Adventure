@@ -102,14 +102,14 @@ const RAIN_SHOWER_DURATION = 8.0;
 const POWERUP_DURATION = 5.0;
 
 const LEVELS = [
-  { name: 'Sunny Meadow',   dur: 40, speed: 4.2, hazard: 0.40, rocks: 0,    rain: false, phase: 0.04 },
-  { name: 'Pebble Path',    dur: 45, speed: 4.6, hazard: 0.50, rocks: 0.35, rain: false, phase: 0.12 },
-  { name: 'Sugar Hills',    dur: 50, speed: 5.0, hazard: 0.55, rocks: 0.35, rain: false, phase: 0.22 },
-  { name: 'Sunset Trail',   dur: 55, speed: 5.3, hazard: 0.60, rocks: 0.40, rain: false, phase: 0.42 },
-  { name: 'Rainy Forest',   dur: 55, speed: 5.5, hazard: 0.65, rocks: 0.40, rain: true,  phase: 0.20 },
-  { name: 'Moonlit Garden', dur: 60, speed: 5.9, hazard: 0.70, rocks: 0.45, rain: false, phase: 0.74 },
-  { name: 'Storm Valley',   dur: 60, speed: 6.3, hazard: 0.80, rocks: 0.50, rain: true,  phase: 0.72 },
-  { name: 'Ant King Run',   dur: 70, speed: 6.8, hazard: 0.90, rocks: 0.55, rain: false, phase: 0.45 }
+  { name: 'Sunny Meadow',   dur: 40, speed: 4.2, hazard: 0.40, rocks: 0,    rain: false, phase: 0.04, tag: 'Extra sugar', special: 'Sweet start: extra sugar everywhere!', sugarMax: 8 },
+  { name: 'Pebble Path',    dur: 45, speed: 4.6, hazard: 0.50, rocks: 0.35, rain: false, phase: 0.12, tag: '+30 jumps', special: 'Rock garden: +30 for every obstacle you jump!', clearBonus: 30 },
+  { name: 'Sugar Hills',    dur: 50, speed: 5.0, hazard: 0.55, rocks: 0.35, rain: false, phase: 0.22, tag: 'Big hills', special: 'Big hills with sugar steps to climb!', hills: 2.2 },
+  { name: 'Sunset Trail',   dur: 55, speed: 5.3, hazard: 0.60, rocks: 0.40, rain: false, phase: 0.42, tag: '2x sugar', special: 'Golden hour: every sugar is worth double!', sugarValue: 2 },
+  { name: 'Rainy Forest',   dur: 55, speed: 5.5, hazard: 0.65, rocks: 0.40, rain: true,  phase: 0.20, tag: 'Mushrooms', special: 'Bouncy mushrooms pop up everywhere!', mush: 3.5 },
+  { name: 'Moonlit Garden', dur: 60, speed: 5.9, hazard: 0.70, rocks: 0.45, rain: false, phase: 0.74, tag: 'Magnet', special: 'Fireflies bring a sugar magnet every 20 seconds!', magnet: 20 },
+  { name: 'Storm Valley',   dur: 60, speed: 6.3, hazard: 0.80, rocks: 0.50, rain: true,  phase: 0.72, tag: 'Free leaves', special: 'The storm drops a free Rain Leaf every 15 seconds!', leaf: 15 },
+  { name: 'Ant King Run',   dur: 70, speed: 6.8, hazard: 0.90, rocks: 0.55, rain: false, phase: 0.45, tag: 'Shield sacks', special: 'Royal run: a shield and speed sack every 20 seconds!', sack: 20 }
 ];
 const cfg = () => LEVELS[level - 1];
 const levelGoal = () => cfg().dur * cfg().speed * 60;
@@ -623,7 +623,7 @@ function buildLevelMenu() {
     b.className = 'lv-card' + (open ? '' : ' locked');
     b.disabled = !open;
     const st = getStars()[i] || 0;
-    b.innerHTML = `<span class="lv-num">${n}</span><b>${lv.name}</b><small>${open ? lv.dur + ' sec' : 'Locked'}</small>` +
+    b.innerHTML = `<span class="lv-num">${n}</span><b>${lv.name}</b>${open ? `<small class="tag">${lv.tag}</small>` : ''}<small>${open ? lv.dur + ' sec' : 'Locked'}</small>` +
       (open ? `<em class="stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</em>` : '');
     b.addEventListener('click', () => startLevel(n));
     levelGrid.appendChild(b);
@@ -869,7 +869,7 @@ function update(dt) {
 
     const lastMountain = mountains[mountains.length - 1];
     const farFromLake = !lake || Math.abs((w + 180) - lake.x) > 380;
-    if ((!lastMountain || lastMountain.x + lastMountain.width < w - 340) && farFromLake && Math.random() < dt * 0.55) {
+    if ((!lastMountain || lastMountain.x + lastMountain.width < w - 340) && farFromLake && Math.random() < dt * 0.55 * (cfg().hills || 1)) {
       addMountain(w + 140);
     }
 
@@ -903,8 +903,9 @@ function update(dt) {
       if (wp.x < ant.x - 40) wp.jumped = true;
       if (!wp.cleared && wp.x < ant.x - wp.width * 0.6) {
         wp.cleared = true;
-        ant.score += 15;
-        addPopup(ant.x + 24, ant.y - 30, 'Nice jump! +15', '#bbf7d0');
+        const cb = cfg().clearBonus || 15;
+        ant.score += cb;
+        addPopup(ant.x + 24, ant.y - 30, `Nice jump! +${cb}`, '#bbf7d0');
       }
     });
   }
@@ -946,7 +947,7 @@ function update(dt) {
       ant.sugar += 1;
       ant.combo = Math.min(10, ant.combo + 1);
       if (ant.combo > ant.bestCombo) ant.bestCombo = ant.combo;
-      const pts = 10 * ant.combo;
+      const pts = 10 * ant.combo * (cfg().sugarValue || 1);
       ant.score += pts;
       playTone(540 + ant.combo * 32, 'sine', 0.1, 0.06, 780 + ant.combo * 35);
       emitSparkles(s.x, s.y, 6, '#fef08a');
@@ -956,7 +957,7 @@ function update(dt) {
     }
     return !hit && s.x > -60;
   });
-  if (sugars.length < 5 && (!lake || Math.abs(w + 130 - lake.x) > 220)) {
+  if (sugars.length < (cfg().sugarMax || 5) && (!lake || Math.abs(w + 130 - lake.x) > 220)) {
     addSugarArc(w + 120 + Math.random() * 140, 3 + Math.floor(Math.random() * 2), Math.random() > 0.55);
   }
 
@@ -974,11 +975,11 @@ function update(dt) {
     }
     return ms.x > -80;
   });
-  if (mushrooms.length < 1 && Math.random() < dt * 0.22 && (!lake || Math.abs(w + 200 - lake.x) > 240)) {
+  if (mushrooms.length < (cfg().mush ? 2 : 1) && Math.random() < dt * 0.22 * (cfg().mush || 1) && (!lake || Math.abs(w + 200 - lake.x) > 240)) {
     addMushroom(w + 200 + Math.random() * 180);
   }
 
-  if (umbrellaTimer >= UMBRELLA_INTERVAL) {
+  if (umbrellaTimer >= (cfg().leaf || UMBRELLA_INTERVAL)) {
     umbrellaTimer = 0;
     ant.umbrellas += 1;
     ant.umbrellaShield = true;
@@ -1015,7 +1016,7 @@ function update(dt) {
     }
     return !hit && ss.x > -100;
   });
-  if (sackTimer >= SACK_INTERVAL && sugarSacks.length === 0) {
+  if (sackTimer >= (cfg().sack || SACK_INTERVAL) && sugarSacks.length === 0) {
     const spawnX = w + 210;
     if (isSpotClearForPowerup(spawnX)) {
       addSugarSack(spawnX);
@@ -1033,7 +1034,7 @@ function update(dt) {
     }
     return !hit && ct.x > -80;
   });
-  if (magnetTimer >= MAGNET_INTERVAL && collectorTools.length === 0) {
+  if (magnetTimer >= (cfg().magnet || MAGNET_INTERVAL) && collectorTools.length === 0) {
     const spawnX = w + 230;
     if (isSpotClearForPowerup(spawnX)) {
       addCollectorTool(spawnX);
@@ -1469,7 +1470,7 @@ function drawEntities() {
     ctx.fillStyle = '#fef3c7';
     ctx.fillRect(-6, -14, 12, 14);
 
-    ctx.fillStyle = '#e11d48';
+    ctx.fillStyle = '#8b5cf6';
     ctx.beginPath();
     ctx.ellipse(0, -15, 20, 11, 0, Math.PI, 0);
     ctx.fill();
@@ -1804,6 +1805,12 @@ function drawCountdown() {
     ctx.strokeText(title, w / 2, h * 0.28);
     ctx.fillStyle = '#fef9c3';
     ctx.fillText(title, w / 2, h * 0.28);
+    const sp = `Special: ${cfg().special}`;
+    ctx.font = font(500, 15);
+    ctx.lineWidth = 4;
+    ctx.strokeText(sp, w / 2, h * 0.34, w * 0.92);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillText(sp, w / 2, h * 0.34, w * 0.92);
     const n = Math.ceil(startDelay - 0.2);
     if (n > 0) {
       ctx.font = font(700, Math.round(110 * (1 + (startDelay % 1) * 0.3)));
@@ -1815,9 +1822,9 @@ function drawCountdown() {
     const tip = 'Tap or Space = Jump  ·  Swipe down = Drop';
     ctx.font = font(500, 16);
     ctx.lineWidth = 4;
-    ctx.strokeText(tip, w / 2, h * 0.6);
+    ctx.strokeText(tip, w / 2, h * 0.6, w * 0.92);
     ctx.fillStyle = '#d1fae5';
-    ctx.fillText(tip, w / 2, h * 0.6);
+    ctx.fillText(tip, w / 2, h * 0.6, w * 0.92);
   } else {
     ctx.globalAlpha = 1 - elapsed / 0.7;
     ctx.font = font(700, 96);
