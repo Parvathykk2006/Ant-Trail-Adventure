@@ -477,6 +477,8 @@ function addLake() {
     crossed: false,
     used: false
   };
+  waterPatches = waterPatches.filter(p => p.x < startX - 160 || p.x > startX + lakeW + 380);
+  bees = bees.filter(b => b.x < startX - 160 || b.x > startX + lakeW + 380);
 }
 
 function emitSparkles(x, y, count = 6, color = '#fef08a') {
@@ -786,6 +788,8 @@ function update(dt) {
       lake = null;
       boatPrompt.style.display = 'none';
       ant.x = landedX;
+      waterPatches = waterPatches.filter(p => p.x < landedX - 120 || p.x > landedX + 320);
+      bees = bees.filter(b => b.x < landedX - 120 || b.x > landedX + 320);
       ant.y = getTerrainSurfaceY(ant.x + ant.w * 0.5) - ant.h;
       ant.vy = 0;
       ant.grounded = true;
@@ -975,7 +979,8 @@ function update(dt) {
     }
     return ms.x > -80;
   });
-  if (mushrooms.length < (cfg().mush ? 2 : 1) && Math.random() < dt * 0.22 * (cfg().mush || 1) && (!lake || Math.abs(w + 200 - lake.x) > 240)) {
+  if (mushrooms.length < (cfg().mush ? 2 : 1) && Math.random() < dt * 0.22 * (cfg().mush || 1) && (!lake || Math.abs(w + 200 - lake.x) > 240) &&
+      waterPatches.every(p => Math.abs(w + 290 - p.x) > 440) && bees.every(b => Math.abs(w + 290 - b.x) > 300)) {
     addMushroom(w + 200 + Math.random() * 180);
   }
 
@@ -1045,7 +1050,7 @@ function update(dt) {
   waterPatches = waterPatches.filter(wp => {
     const inPatchX = (ant.x + ant.w - 10) > (wp.x - wp.width * 0.44) && (ant.x + 10) < (wp.x + wp.width * 0.44);
     const onGround = (ant.y + ant.h) >= groundY - (wp.kind === 'rock' ? 22 : 2);
-    if (inPatchX && onGround) {
+    if (inPatchX && onGround && !(lake && lake.riding)) {
       if (hasSackShield()) {
         ant.sackShieldTime = 0;
         ant.vy = -12.5;
@@ -1065,7 +1070,7 @@ function update(dt) {
   });
 
   bees = bees.filter(b => {
-    const hit = Math.hypot(cx - b.x, cy - b.y) < 26;
+    const hit = Math.hypot(cx - b.x, cy - b.y) < 26 && !(lake && lake.riding);
     if (hit) {
       if (hasSackShield()) {
         ant.sackShieldTime = 0;
@@ -1089,7 +1094,7 @@ function update(dt) {
   const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > Math.max(360, levelSpeed() * 60 * 1.3)) &&
     bees.every(b => Math.abs((w + 240) - b.x) > 420);
   const noMountainThere = mountains.every(m => (w + 240) < m.x - 40 || (w + 240) > m.x + m.width + 40);
-  const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 160);
+  const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 360);
   if (elapsed > 2.5 && waterPatches.length < (level > 4 ? 3 : 2) && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * cfg().hazard && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
     addWaterPatch(w + 240 + Math.random() * 160, Math.random() < cfg().rocks ? 'rock' : 'water');
   }
