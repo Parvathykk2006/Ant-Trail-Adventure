@@ -185,7 +185,7 @@ function getWeatherPhase() {
 }
 
 function triggerJump() {
-  if (!activeGame || ended || paused) return;
+  if (!activeGame || ended || paused || startDelay > 0) return;
   if (lake && lake.riding) return;
 
   if (lake && !lake.riding && !lake.crossed && !lake.used && Math.abs(ant.x - lake.boatX) < 120) {
@@ -258,6 +258,11 @@ let sparkles = [];
 let popups = [];
 let mountains = [];
 let rain = [];
+let bees = [];
+let bgScroll = 0;
+let startDelay = 0;
+let shake = 0;
+let sugarSpawned = 0;
 
 function addPopup(x, y, text, color = '#fef08a') {
   if (popups.length > 10) popups.shift();
@@ -339,6 +344,11 @@ function resetRun() {
   raining = false;
   distanceTravelled = 0;
   hudSyncTimer = 0;
+  bees = [];
+  bgScroll = 0;
+  startDelay = 3.2;
+  shake = 0;
+  sugarSpawned = 0;
 
   ant.x = Math.min(210, Math.round(w * 0.18));
   ant.y = groundY - ant.h;
@@ -370,7 +380,7 @@ function resetRun() {
   mountains = [];
   lake = null;
 
-  addWaterPatch(w * 0.52);
+  addWaterPatch(w * 1.15);
   addSugarArc(w * 0.28, 3, false);
   addMountain(w * 0.68);
 
@@ -378,6 +388,7 @@ function resetRun() {
 }
 
 function addSugarArc(startX, count = 4, highArc = false) {
+  sugarSpawned += count;
   for (let i = 0; i < count; i++) {
     const sx = startX + i * 46;
     const nearWater = isNearWaterPatch(sx);
@@ -399,6 +410,7 @@ function addMountain(xPos = w + 180) {
   const mWidth = 340;
   const peakHeight = 138;
   mountains.push({ x: xPos, width: mWidth, peakHeight });
+  sugarSpawned += 5;
 
   const steps = [-105, -52, 0, 52, 105];
   const centerX = xPos + mWidth * 0.5;
@@ -550,7 +562,11 @@ function finishRun(heading, msg, won = false) {
   boatPrompt.style.display = 'none';
   updateStatsUI();
   if (won) playTone(660, 'triangle', 0.4, 0.08, 1100);
-  else playTone(240, 'sawtooth', 0.24, 0.07, 120);
+  else {
+    playTone(240, 'sawtooth', 0.24, 0.07, 120);
+    shake = 0.35;
+    try { if (navigator.vibrate) navigator.vibrate(120); } catch (_) {}
+  }
 
   const finalVal = Math.floor(ant.score);
   if (finalVal > bestScore) {
@@ -569,14 +585,29 @@ function finishRun(heading, msg, won = false) {
   endScreen.style.display = 'flex';
 }
 
+function getStars() {
+  try { return JSON.parse(safeStorage.get('ant_run_stars') || '[]'); } catch (_) { return []; }
+}
+
 function winLevel() {
   if (ended) return;
   const unlocked = Number(safeStorage.get('ant_run_unlocked') || 1);
   if (level >= unlocked && level < LEVELS.length) safeStorage.set('ant_run_unlocked', String(level + 1));
   const last = level === LEVELS.length;
+
+  // Stars: 1 for finishing, 2 and 3 for collecting more of the sugar that came along
+  const reachable = Math.max(1, sugarSpawned - sugars.length);
+  const ratio = ant.sugar / reachable;
+  const stars = ratio >= 0.7 ? 3 : ratio >= 0.45 ? 2 : 1;
+  const saved = getStars();
+  saved[level - 1] = Math.max(saved[level - 1] || 0, stars);
+  safeStorage.set('ant_run_stars', JSON.stringify(saved));
+  const starText = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
   finishRun(
-    last ? 'You Beat the Game!' : `Level ${level} Complete!`,
-    last ? `Amazing, ${playerName}! You finished every level!` : `Level ${level + 1} is unlocked. Great running, ${playerName}!`,
+    last ? 'You Beat the Game!' : `Level ${level} Complete!  ${starText}`,
+    (last ? `Amazing, ${playerName}! You finished every level! ` : `Level ${level + 1} is unlocked. `) +
+      (stars < 3 ? 'Collect more sugar for 3 stars.' : 'Perfect run!'),
     true
   );
 }
@@ -591,7 +622,9 @@ function buildLevelMenu() {
     b.type = 'button';
     b.className = 'lv-card' + (open ? '' : ' locked');
     b.disabled = !open;
-    b.innerHTML = `<span class="lv-num">${n}</span><b>${lv.name}</b><small>${open ? lv.dur + ' sec run' : 'Locked'}</small>`;
+    const st = getStars()[i] || 0;
+    b.innerHTML = `<span class="lv-num">${n}</span><b>${lv.name}</b><small>${open ? lv.dur + ' sec' : 'Locked'}</small>` +
+      (open ? `<em class="stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</em>` : '');
     b.addEventListener('click', () => startLevel(n));
     levelGrid.appendChild(b);
   });
@@ -660,6 +693,13 @@ function skyColors() {
 
 function update(dt) {
   if (!activeGame || ended || paused) return;
+
+  if (startDelay > 0) {
+    startDelay -= dt;
+    ant.step += dt * 9;
+    bgScroll += dt * 36;
+    return;
+  }
 
   elapsed += dt;
   umbrellaTimer += dt;
@@ -731,6 +771,7 @@ function update(dt) {
   if (lake && lake.riding) {
     ant.slopeAngle = 0;
     lake.boatX += 4.6 * mult * frameScale;
+    bgScroll += 3.6 * mult * frameScale;
     lake.boatY = groundY + 6 + Math.sin(elapsed * 4.5) * 2.5;
     ant.x = lake.boatX + 38;
     ant.y = lake.boatY - ant.h + 2;
@@ -764,6 +805,7 @@ function update(dt) {
     const runSpeed = Math.max(3.2, levelSpeed() * mult * inclineFactor * frameScale);
 
     distanceTravelled += runSpeed;
+    bgScroll += runSpeed;
     if (distanceTravelled >= levelGoal()) { winLevel(); return; }
     ant.score += (runSpeed * 0.18) * ant.combo;
 
@@ -773,6 +815,7 @@ function update(dt) {
     collectorTools.forEach(ct => { ct.x -= runSpeed; });
     mushrooms.forEach(ms => { ms.x -= runSpeed; });
     waterPatches.forEach(wp => { wp.x -= runSpeed; });
+    bees.forEach(b => { b.x -= runSpeed + 1.0 * frameScale; b.t += dt * 6; b.y = groundY - 64 + Math.sin(b.t) * 14; });
     mountains.forEach(m => { m.x -= runSpeed; });
     sparkles.forEach(sp => { sp.x -= runSpeed * 0.4; });
     if (lake) {
@@ -791,7 +834,10 @@ function update(dt) {
 
     if (!overLake) {
       if (ant.y + ant.h >= currentSurfY && ant.vy >= 0) {
-        if (!ant.grounded && ant.vy > 6) ant.squash = 0.82;
+        if (!ant.grounded && ant.vy > 6) {
+          ant.squash = 0.82;
+          emitSparkles(ant.x + ant.w * 0.5, ant.y + ant.h, 6, '#e7d3b0');
+        }
         ant.y = currentSurfY - ant.h;
         ant.vy = 0;
         ant.grounded = true;
@@ -855,6 +901,11 @@ function update(dt) {
     waterPatches.forEach(wp => {
       wp.wave += dt * 3.5;
       if (wp.x < ant.x - 40) wp.jumped = true;
+      if (!wp.cleared && wp.x < ant.x - wp.width * 0.6) {
+        wp.cleared = true;
+        ant.score += 15;
+        addPopup(ant.x + 24, ant.y - 30, 'Nice jump! +15', '#bbf7d0');
+      }
     });
   }
 
@@ -1012,10 +1063,33 @@ function update(dt) {
     return wp.x > -100;
   });
 
-  const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > 360);
+  bees = bees.filter(b => {
+    const hit = Math.hypot(cx - b.x, cy - b.y) < 26;
+    if (hit) {
+      if (hasSackShield()) {
+        ant.sackShieldTime = 0;
+        playTone(360, 'sine', 0.18, 0.08, 680);
+        emitSparkles(b.x, b.y, 10, '#fcd34d');
+        addPopup(ant.x + 20, ant.y - 24, 'SHIELD SAVED!', '#fcd34d');
+        return false;
+      }
+      finishRun('Stung by a Bee!', `${playerName}, bees fly high. Stay low when one buzzes by, or use Fast Drop!`);
+    }
+    return b.x > -80;
+  });
+  const beeX = w + 260;
+  const beeClear = waterPatches.every(p => Math.abs(beeX - p.x) > 420) &&
+    mountains.every(mt => beeX < mt.x - 60 || beeX > mt.x + mt.width + 60);
+  if (level >= 3 && elapsed > 4 && bees.length < 1 && beeClear && (!lake || Math.abs(beeX - lake.x) > 280) &&
+      Math.random() < dt * (0.16 + level * 0.03)) {
+    bees.push({ x: beeX, y: groundY - 64, t: Math.random() * 6 });
+  }
+
+  const clearWaterGap = waterPatches.every(p => Math.abs((w + 240) - p.x) > Math.max(360, levelSpeed() * 60 * 1.3)) &&
+    bees.every(b => Math.abs((w + 240) - b.x) > 420);
   const noMountainThere = mountains.every(m => (w + 240) < m.x - 40 || (w + 240) > m.x + m.width + 40);
   const noMushroomThere = mushrooms.every(ms => Math.abs((w + 240) - ms.x) > 160);
-  if (waterPatches.length < (level > 4 ? 3 : 2) && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * cfg().hazard && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
+  if (elapsed > 2.5 && waterPatches.length < (level > 4 ? 3 : 2) && clearWaterGap && noMountainThere && noMushroomThere && Math.random() < dt * cfg().hazard && (!lake || Math.abs(w + 240 - lake.x) > 260)) {
     addWaterPatch(w + 240 + Math.random() * 160, Math.random() < cfg().rocks ? 'rock' : 'water');
   }
 
@@ -1103,9 +1177,30 @@ function drawStaticScene() {
     ctx.fill();
   }
 
+  if (isNight) {
+    for (let i = 0; i < 36; i++) {
+      const sx = (i * 97.3) % w;
+      const sy = 20 + ((i * 53.7) % (groundY * 0.55));
+      drawStarGlint(sx, sy, 1.2 + (i % 3) * 0.5, 0.35 + 0.65 * Math.abs(Math.sin(elapsed * 1.6 + i)));
+    }
+  } else {
+    ctx.fillStyle = raining ? 'rgba(200, 210, 220, 0.55)' : 'rgba(255, 255, 255, 0.85)';
+    const span = w + 260;
+    for (let i = 0; i < 5; i++) {
+      const cx = ((((i * 263 + 40 - bgScroll * (0.05 + i * 0.012)) % span) + span) % span) - 130;
+      const cy = 50 + ((i * 41) % 110);
+      const sc = 0.8 + (i % 3) * 0.3;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 44 * sc, 14 * sc, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 22 * sc, cy + 3, 26 * sc, 11 * sc, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 24 * sc, cy + 4, 28 * sc, 11 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   ctx.fillStyle = raining ? '#0e291e' : isNight ? '#102d22' : '#246648';
   for (let i = -1; i < 6; i++) {
-    const hx = i * 310 + 60;
+    const hx = i * 310 + 60 - ((bgScroll * 0.12) % 310);
     ctx.beginPath();
     ctx.arc(hx + 150, groundY + 14, 210, Math.PI, 0);
     ctx.fill();
@@ -1113,7 +1208,7 @@ function drawStaticScene() {
 
   ctx.fillStyle = raining ? '#133527' : isNight ? '#153b2c' : '#2f7d59';
   for (let i = -1; i < 7; i++) {
-    const hx = i * 260;
+    const hx = i * 260 - ((bgScroll * 0.25) % 260);
     ctx.beginPath();
     ctx.arc(hx + 130, groundY + 10, 175, Math.PI, 0);
     ctx.fill();
@@ -1204,6 +1299,25 @@ function drawGroundStrip(x0, segW) {
   ctx.fillRect(x0, groundY, segW, 18);
   ctx.fillStyle = '#248257';
   ctx.fillRect(x0, groundY, segW, 4);
+
+  const step = 38;
+  const off = bgScroll % step;
+  for (let x = x0 - off; x < x0 + segW; x += step) {
+    const idx = Math.floor((x + bgScroll) / step + 0.5);
+    ctx.strokeStyle = raining ? '#1c6b45' : '#34c27a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, groundY + 2); ctx.lineTo(x - 3, groundY - 7);
+    ctx.moveTo(x + 4, groundY + 2); ctx.lineTo(x + 5, groundY - 9);
+    ctx.moveTo(x + 8, groundY + 2); ctx.lineTo(x + 12, groundY - 6);
+    ctx.stroke();
+    if (idx % 7 === 0) {
+      ctx.fillStyle = idx % 14 === 0 ? '#f472b6' : '#fde047';
+      ctx.beginPath();
+      ctx.arc(x + 4, groundY - 11, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 function drawStarGlint(x, y, radius, alpha) {
@@ -1275,6 +1389,17 @@ function getAntPalette() {
 }
 
 function drawEntities() {
+  if (!raining && cycleProgress >= 0.68) {
+    for (let i = 0; i < 12; i++) {
+      const fx = ((((i * 151 - bgScroll * 0.4) % (w + 80)) + w + 80) % (w + 80)) - 40;
+      const fy = groundY - 40 - ((i * 37) % 120) + Math.sin(elapsed * 1.5 + i) * 12;
+      ctx.fillStyle = `rgba(253, 240, 138, ${0.35 + 0.45 * Math.abs(Math.sin(elapsed * 2 + i))})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   waterPatches.forEach(wp => {
     if (wp.kind === 'rock') {
       ctx.save();
@@ -1313,6 +1438,26 @@ function drawEntities() {
 
     ctx.restore();
     drawFirstPlayJumpArrow(wp);
+  });
+
+  bees.forEach(b => {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    const flap = Math.sin(elapsed * 40 + b.t) * 5;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath(); ctx.ellipse(-3, -10 - flap * 0.3, 7, 11 + flap, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5, -10 + flap * 0.3, 7, 11 - flap, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 15, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(-4, -9, 3.5, 18);
+    ctx.fillRect(3, -8, 3.5, 16);
+    ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(22, 2); ctx.lineTo(15, 4); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-10, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   });
 
   mushrooms.forEach(ms => {
@@ -1642,6 +1787,48 @@ function drawEntities() {
   });
 }
 
+function drawCountdown() {
+  const showGo = startDelay <= 0 && elapsed < 0.7;
+  if (startDelay <= 0 && !showGo) return;
+  const font = (wt, px) => `${wt} ${px}px Fredoka, 'Trebuchet MS', system-ui, sans-serif`;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(8, 30, 20, 0.9)';
+  if (startDelay > 0) {
+    ctx.fillStyle = 'rgba(8, 30, 20, 0.35)';
+    ctx.fillRect(0, 0, w, h);
+    const title = `Level ${level}: ${cfg().name}`;
+    ctx.font = font(700, 24);
+    ctx.lineWidth = 5;
+    ctx.strokeText(title, w / 2, h * 0.28);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillText(title, w / 2, h * 0.28);
+    const n = Math.ceil(startDelay - 0.2);
+    if (n > 0) {
+      ctx.font = font(700, Math.round(110 * (1 + (startDelay % 1) * 0.3)));
+      ctx.lineWidth = 8;
+      ctx.strokeText(String(n), w / 2, h * 0.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(n), w / 2, h * 0.5);
+    }
+    const tip = 'Tap or Space = Jump  ·  Swipe down = Drop';
+    ctx.font = font(500, 16);
+    ctx.lineWidth = 4;
+    ctx.strokeText(tip, w / 2, h * 0.6);
+    ctx.fillStyle = '#d1fae5';
+    ctx.fillText(tip, w / 2, h * 0.6);
+  } else {
+    ctx.globalAlpha = 1 - elapsed / 0.7;
+    ctx.font = font(700, 96);
+    ctx.lineWidth = 8;
+    ctx.strokeText('GO!', w / 2, h * 0.45);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('GO!', w / 2, h * 0.45);
+  }
+  ctx.restore();
+}
+
 function drawRainOverlay() {
   if (!raining) return;
 
@@ -1670,11 +1857,16 @@ function frame(now) {
 
   try {
     ctx.clearRect(0, 0, w, h);
+    if (shake > 0) shake = Math.max(0, shake - dt);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 12 * (shake / 0.35), (Math.random() - 0.5) * 12 * (shake / 0.35));
     if (activeGame) {
       drawStaticScene();
       drawEntities();
       drawRainOverlay();
+      drawCountdown();
     }
+    ctx.restore();
   } catch (_) {}
 
   requestAnimationFrame(frame);

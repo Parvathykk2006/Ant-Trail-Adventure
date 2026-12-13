@@ -605,3 +605,6 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .end-card { padding: 24px 18px; }
   .stat-tile b { font-size: 18px; }
 }
+
+.stars { font-style: normal; color: #f59e0b; font-size: 15px; letter-spacing: 2px; }
+.lv-card.locked .stars { display: none; }
